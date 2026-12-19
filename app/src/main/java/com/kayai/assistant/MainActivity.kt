@@ -4,21 +4,36 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
@@ -42,6 +57,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +86,10 @@ import com.kayai.assistant.security.SecureSecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private val HomeBg = Color(0xFFE2ECFC)
+private val HomeInk = Color(0xFF172344)
+private val HomeMuted = Color(0xFF536487)
+private val Glass = Color(0xFFF7FAFF)
 private val Ink = Color(0xFF090A10)
 private val Panel = Color(0xFF171925)
 private val Muted = Color(0xFFADB0C0)
@@ -121,7 +145,7 @@ private fun KayAiApp() {
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AppHeader(providerConfigured)
+            AppHeader(providerConfigured, destination == Destination.HOME)
             when (destination) {
                 Destination.HOME -> HomeScreen(
                     providerConfigured = providerConfigured,
@@ -141,60 +165,200 @@ private fun KayAiApp() {
 }
 
 @Composable
-private fun AppHeader(providerConfigured: Boolean) {
+private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean) {
+    val foreground = if (homeStyle) HomeInk else Color(0xFFF1F0F8)
+    val surface = if (homeStyle) Color(0xFFF5F8FF) else Color(0xFF28233D)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().background(if (homeStyle) HomeBg else Ink)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(Modifier.size(42.dp), shape = CircleShape, color = Color(0xFF28233D)) {
-            Icon(Icons.Outlined.AutoAwesome, "KayAI", tint = Accent, modifier = Modifier.padding(10.dp))
+        Surface(
+            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape).clickable { },
+            shape = CircleShape, color = surface
+        ) {
+            Icon(Icons.Outlined.Menu, "Open menu", tint = foreground, modifier = Modifier.padding(13.dp))
         }
-        Column(Modifier.padding(start = 12.dp)) {
-            Text("KayAI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(if (providerConfigured) "AI provider connected" else "Set up your AI provider",
+        Column(Modifier.padding(start = 14.dp)) {
+            Text("KayAI", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, color = foreground)
+            if (!homeStyle) Text(if (providerConfigured) "AI provider connected" else "Set up your AI provider",
                 style = MaterialTheme.typography.labelMedium, color = Muted)
         }
         Spacer(Modifier.weight(1f))
-        Surface(shape = RoundedCornerShape(20.dp), color = if (providerConfigured) Color(0xFF19352F) else Color(0xFF342B1C)) {
-            Text(if (providerConfigured) "READY" else "SETUP", Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                color = if (providerConfigured) Color(0xFF8DD9D0) else Color(0xFFFFD38A),
-                style = MaterialTheme.typography.labelSmall)
+        Surface(
+            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape),
+            shape = CircleShape, color = surface
+        ) {
+            Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = foreground,
+                modifier = Modifier.padding(13.dp))
         }
     }
 }
 
 @Composable
-private fun HomeScreen(providerConfigured: Boolean, openChat: () -> Unit, openSettings: () -> Unit, openMemory: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = Panel)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Your assistant space", color = Muted, style = MaterialTheme.typography.labelLarge)
-                Text("What can I help you with?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (providerConfigured) "KayAI is ready to answer using your configured Gemini account."
-                    else "Connect your Gemini API key to enable real AI responses. Your key is encrypted on this device.",
-                    color = Muted
-                )
-                Button(onClick = if (providerConfigured) openChat else openSettings) {
-                    Text(if (providerConfigured) "Start a conversation" else "Connect AI provider")
+private fun HomeScreen(
+    providerConfigured: Boolean,
+    openChat: () -> Unit,
+    openSettings: () -> Unit,
+    openMemory: () -> Unit
+) {
+    val date = java.time.LocalDate.now()
+    val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d"))
+    val monthLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM"))
+    Column(
+        Modifier.fillMaxSize().background(HomeBg).padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(22.dp)),
+            shape = RoundedCornerShape(22.dp), color = Color(0xFFD0E2FC)
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Bolt, null, tint = Color(0xFF438EDB), modifier = Modifier.size(26.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (providerConfigured) "AI is ready" else "Free setup • connect your AI",
+                        color = HomeInk, fontWeight = FontWeight.Bold)
+                    Text(if (providerConfigured) "KayAI is connected to Gemini 3.5 Flash-Lite"
+                        else "Add your Gemini API key to start chatting",
+                        color = HomeMuted, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = openSettings) {
+                    Text(if (providerConfigured) "Settings" else "Activate", color = Color(0xFF438EDB))
                 }
             }
         }
-        Text("Workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        HomeAction("Chat with KayAI", "Ask questions and continue saved conversations", openChat)
-        HomeAction("AI provider", "Configure and test your Gemini API key", openSettings)
-        HomeAction("Privacy-first memory", "Review and remove saved notes on this device", openMemory)
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Good day,", color = HomeMuted, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold)
+                Text("dost", color = HomeInk, style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.ExtraBold)
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp), color = Glass,
+                modifier = Modifier.shadow(12.dp, RoundedCornerShape(22.dp))
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Bolt, null, tint = Color(0xFFE49B24))
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text("AI", color = HomeInk, fontWeight = FontWeight.Bold)
+                        Text(if (providerConfigured) "Ready" else "Setup", color = HomeMuted)
+                    }
+                }
+            }
+        }
+
+        Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center) {
+            OrbArtwork(Modifier.fillMaxWidth().aspectRatio(1.22f))
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeQuickAction("Chat", Icons.Outlined.Chat, Modifier.weight(1f), openChat)
+            HomeQuickAction("Yaadein", Icons.Outlined.Favorite, Modifier.weight(1f), openMemory)
+            HomeQuickAction("Settings", Icons.Outlined.Edit, Modifier.weight(1f), openSettings)
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeInfoTile("Weather", "Not connected", "Connect a weather source", Modifier.weight(1f))
+            HomeInfoTile("Aaj", dateLabel, monthLabel, Modifier.weight(1f))
+            HomeInfoTile("Mood", "Kaisa ho?", "Tell KayAI in chat", Modifier.weight(1f))
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp)),
+            shape = RoundedCornerShape(28.dp), color = Color(0xFFD4E2F8)
+        ) {
+            Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AttachFile, "Attachment", tint = HomeMuted)
+                Text("  KayAI se kuch bhi poochho…", Modifier.weight(1f).clickable { openChat() },
+                    color = HomeMuted, style = MaterialTheme.typography.bodyLarge)
+                Surface(
+                    modifier = Modifier.size(44.dp).clickable { openChat() },
+                    shape = CircleShape, color = Glass
+                ) {
+                    Icon(Icons.Outlined.Send, "Open chat", tint = HomeInk, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
     }
 }
 
 @Composable
-private fun HomeAction(title: String, description: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
+private fun OrbArtwork(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.31f
+            drawCircle(Color(0x22E77B9A), radius * 1.42f, center)
+            drawCircle(Color(0x44E77B9A), radius * 1.18f, center, style = Stroke(width = 3.dp.toPx()))
+            for (i in 0 until 96) {
+                val angle = Math.PI * 2.0 * i / 96.0
+                val inner = radius * 1.24f
+                val outer = radius * if (i % 4 == 0) 1.42f else 1.34f
+                drawLine(Color(0x66E77B9A), Offset(center.x + kotlin.math.cos(angle).toFloat() * inner,
+                    center.y + kotlin.math.sin(angle).toFloat() * inner),
+                    Offset(center.x + kotlin.math.cos(angle).toFloat() * outer,
+                        center.y + kotlin.math.sin(angle).toFloat() * outer), strokeWidth = 1.2.dp.toPx())
+            }
+            drawCircle(Color(0xFF171019), radius, center)
+            drawCircle(Color(0xFFFF8DAE), radius, center, style = Stroke(width = 5.dp.toPx()))
+            for (i in 0 until 42) {
+                val angle = i * 2.399
+                val distance = radius * (0.12 + (i % 9) * 0.075)
+                val x = center.x + kotlin.math.cos(angle).toFloat() * distance
+                val y = center.y + kotlin.math.sin(angle).toFloat() * distance
+                drawCircle(Color(0xFFFFC45B), (1.5 + (i % 3) * 0.55).dp.toPx(), Offset(x, y))
+                if (i > 0) {
+                    val prevAngle = (i - 1) * 2.399
+                    val prevDistance = radius * (0.12 + ((i - 1) % 9) * 0.075)
+                    drawLine(Color(0x66E8A34A),
+                        Offset(center.x + kotlin.math.cos(prevAngle).toFloat() * prevDistance,
+                            center.y + kotlin.math.sin(prevAngle).toFloat() * prevDistance),
+                        Offset(x, y), strokeWidth = 0.7.dp.toPx())
+                }
+            }
+        }
+        Icon(Icons.Outlined.AutoAwesome, null, tint = Color(0xFFFFD17B),
+            modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun HomeQuickAction(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.height(62.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clickable { onClick() },
+        shape = RoundedCornerShape(24.dp), color = Glass
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = Color(0xFF2868AE), modifier = Modifier.size(20.dp))
+            Text("  $title", color = HomeInk, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun HomeInfoTile(title: String, value: String, detail: String, modifier: Modifier) {
+    Surface(
+        modifier = modifier.height(124.dp).shadow(8.dp, RoundedCornerShape(25.dp)),
+        shape = RoundedCornerShape(25.dp), color = Glass
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = HomeMuted, style = MaterialTheme.typography.labelMedium)
+            Text(value, color = HomeInk, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(detail, color = HomeMuted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
         }
     }
 }
