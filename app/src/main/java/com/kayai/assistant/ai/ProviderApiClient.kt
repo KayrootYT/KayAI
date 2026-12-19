@@ -1,0 +1,125 @@
+package com.kayai.assistant.ai
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * BYOK provider router. Compatible providers use their documented OpenAI-style
+ * chat-completions endpoint. Credentials stay in SecureSecretStore on-device.
+ */
+enum class AiProvider(
+    val id: String,
+    val title: String,
+    val baseUrl: String,
+    val defaultModel: String
+) {
+    GEMINI("gemini", "Google Gemini", "", GeminiClient.DEFAULT_MODEL),
+    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini"),
+    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4.1-mini"),
+    DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
+    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    TOGETHER("together", "Together AI", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+    MISTRAL("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-small-latest"),
+    XAI("xai", "xAI", "https://api.x.ai/v1", "grok-3-mini"),
+    NVIDIA("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct"),
+    DEEPINFRA("deepinfra", "DeepInfra", "https://api.deepinfra.com/v1/openai", "meta-llama/Meta-Llama-3.1-8B-Instruct");
+
+    companion object {
+        fun fromId(value: String?): AiProvider =
+            entries.firstOrNull { it.id == value?.trim()?.lowercase() } ?: GEMINI
+    }
+}
+
+class ProviderApiClient(
+    private val provider: AiProvider,
+    private val apiKey: String,
+    private val model: String = provider.defaultModel
+) {
+    init {
+        require(provider != AiProvider.GEMINI) { "Use GeminiClient for Gemini." }
+        require(apiKey.isNotBlank()) { "API key is required for ${provider.title}." }
+        require(model.matches(Regex("[a-zA-Z0-9._:/-]{1,160}"))) { "Invalid model ID." }
+    }
+
+    suspend fun generate(history: List<GeminiTurn>): String = withContext(Dispatchers.IO) {
+        require(history.isNotEmpty() && history.any { it.role == "user" && it.text.isNotBlank() }) {
+            "Conversation cannot be empty."
+        }
+        val messages = JSONArray()
+        history.takeLast(24).forEach { turn ->
+            val role = when (turn.role) {
+                "user" -> "user"
+                "model", "assistant" -> "assistant"
+                else -> null
+            } ?: return@forEach
+            if (turn.text.isNotBlank()) {
+                messages.put(JSONObject().put("role", role).put("content", turn.text.take(24_000)))
+            }
+        }
+        val payload = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", 0.7)
+            .put("max_tokens", 2048)
+
+        val connection = (URL("${provider.baseUrl}/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 90_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            if (provider == AiProvider.OPENROUTER) {
+                setRequestProperty("HTTP-Referer", "https://github.com/KayrootYT/KayAI")
+                setRequestProperty("X-Title", "KayAI Android")
+            }
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText)
+            }.orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrNull()
+                ?: throw ProviderApiException("${provider.title} returned an unreadable response (HTTP $status).")
+            if (status !in 200..299) {
+                val message = json.optJSONObject("error")?.optString("message")
+                    ?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP $status)."
+                throw ProviderApiException("${provider.title}: $message")
+            }
+            val answer = json.optJSONArray("choices")?.optJSONObject(0)
+                ?.optJSONObject("message")?.opt("content")
+                ?.let { value ->
+                    when (value) {
+                        is String -> value
+                        is JSONArray -> buildString {
+                            for (i in 0 until value.length()) {
+                                val part = value.optJSONObject(i)
+                                part?.optString("text")?.takeIf { it.isNotBlank() }?.let {
+                                    if (isNotEmpty()) append('\n')
+                                    append(it)
+                                }
+                            }
+                        }
+                        else -> ""
+                    }
+                }?.toString()?.trim().orEmpty()
+            if (answer.isBlank()) throw ProviderApiException("${provider.title} returned no text.")
+            answer
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun test(): String = generate(listOf(GeminiTurn("user", "Reply with exactly: KayAI connection successful.")))
+}
+
+class ProviderApiException(message: String) : Exception(message)
