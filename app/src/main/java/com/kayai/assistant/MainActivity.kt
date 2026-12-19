@@ -466,8 +466,27 @@ private fun ChatScreen(secrets: SecureSecretStore) {
                                     val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
                                     val key = secrets.get(secretName)
                                         ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
+                                    val assistantRules = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
+                                        .getString("assistant_rules", "").orEmpty().trim().take(3_000)
+                                    val savedMemories = MemoryStore(context).all().takeLast(30)
+                                        .joinToString("\\n") { "• " + it.take(300) }.take(2_500)
                                     val history = messages.takeLast(20).map { message ->
-                                        GeminiTurn(if (message.fromUser) "user" else "model", message.text)
+                                        val text = if (message.id == userMessage.id) {
+                                            buildString {
+                                                if (assistantRules.isNotBlank()) {
+                                                    append("Assistant rules (follow these):\\n")
+                                                    append(assistantRules)
+                                                    append("\\n\\n")
+                                                }
+                                                if (savedMemories.isNotBlank()) {
+                                                    append("User-approved saved memories (use only when relevant):\\n")
+                                                    append(savedMemories)
+                                                    append("\\n\\n")
+                                                }
+                                                append(message.text)
+                                            }
+                                        } else message.text
+                                        GeminiTurn(if (message.fromUser) "user" else "model", text)
                                     }
                                     val answer = if (provider == AiProvider.GEMINI) {
                                         GeminiClient(key).generate(history)
