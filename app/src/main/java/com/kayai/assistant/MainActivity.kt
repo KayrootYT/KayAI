@@ -139,6 +139,25 @@ private fun KayAiTheme(mode: String, content: @Composable () -> Unit) {
 private fun KayAiApp() {
     val context = LocalContext.current
     val secrets = remember { SecureSecretStore(context) }
+    var themeMode by remember { mutableStateOf(context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).getString(THEME_KEY, "dark") ?: "dark") }
+    var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (result.resultCode == android.app.Activity.RESULT_OK && spoken.isNotBlank()) { pendingVoicePrompt = spoken; destination = Destination.CHAT; featureDestination = null }
+        else if (result.resultCode == android.app.Activity.RESULT_OK) voiceError = "I could not hear that. Tap the mic and try again."
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                if (Build.VERSION.SDK_INT >= 34) { putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true); putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN")) }
+            }
+            runCatching { speechLauncher.launch(intent) }.onFailure { voiceError = it.message ?: "Speech recognition is unavailable on this device." }
+        } else voiceError = "Microphone permission is required for voice input."
+    }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var featureDestination by remember { mutableStateOf<String?>(null) }
     val savedProviderId = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE).getString("provider_id", "gemini") ?: "gemini"
@@ -149,6 +168,7 @@ private fun KayAiApp() {
     val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val navigationScope = rememberCoroutineScope()
 
+    KayAiTheme(themeMode) {
     androidx.compose.material3.ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -167,20 +187,34 @@ private fun KayAiApp() {
     Scaffold(
         containerColor = Ink,
         bottomBar = {
-            NavigationBar(containerColor = if (destination == Destination.HOME) HomeBg else Panel) {
-                Destination.values().forEach { item ->
-                    val icon = when (item) {
-                        Destination.HOME -> Icons.Outlined.Home
-                        Destination.CHAT -> Icons.Outlined.Chat
-                        Destination.MEMORY -> Icons.Outlined.Memory
-                        Destination.SETTINGS -> Icons.Outlined.Settings
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).shadow(18.dp, RoundedCornerShape(30.dp)),
+                shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), tonalElevation = 5.dp
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    BottomDestination(Destination.HOME, destination, Icons.Outlined.Home) { featureDestination = null; destination = Destination.HOME }
+                    BottomDestination(Destination.CHAT, destination, Icons.Outlined.Chat) { featureDestination = null; destination = Destination.CHAT }
+                    Surface(
+                        modifier = Modifier.size(58.dp).shadow(10.dp, CircleShape).clickable {
+                            featureDestination = null
+                            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                                    if (Build.VERSION.SDK_INT >= 34) { putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true); putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN")) }
+                                }
+                                runCatching { speechLauncher.launch(intent) }.onFailure { voiceError = it.message ?: "Speech recognition is unavailable." }
+                            } else audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }, shape = CircleShape, color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Mic, contentDescription = "Start live voice input", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
                     }
-                    NavigationBarItem(
-                        selected = destination == item,
-                        onClick = { featureDestination = null; destination = item },
-                        icon = { Icon(icon, contentDescription = item.label) },
-                        label = { Text(item.label) }
-                    )
+                    BottomDestination(Destination.MEMORY, destination, Icons.Outlined.Memory) { featureDestination = null; destination = Destination.MEMORY }
+                    BottomDestination(Destination.SETTINGS, destination, Icons.Outlined.Settings) { featureDestination = null; destination = Destination.SETTINGS }
                 }
             }
         }
@@ -197,15 +231,34 @@ private fun KayAiApp() {
                     openSettings = { destination = Destination.SETTINGS },
                     openMemory = { destination = Destination.MEMORY }
                 )
-                Destination.CHAT -> ChatScreen(secrets)
+                Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
                 Destination.MEMORY -> MemoryScreen(MemoryStore(context))
                 Destination.SETTINGS -> SettingsScreen(
                     secrets = secrets,
-                    onProviderChanged = { providerConfigured = it }
+                    onProviderChanged = { providerConfigured = it },
+                    themeMode = themeMode,
+                    onThemeChanged = { selected -> themeMode = selected; context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).edit().putString(THEME_KEY, selected).apply() }
                 )
             }
         }
     }
+    }
+    }
+}
+
+@Composable
+private fun BottomDestination(item: Destination, current: Destination, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val selected = item == current
+    Column(
+        modifier = Modifier.width(58.dp).clickable(onClick = onClick).padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(icon, contentDescription = item.label,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp))
+        Text(item.label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
