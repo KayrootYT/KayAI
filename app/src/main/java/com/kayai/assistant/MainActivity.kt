@@ -185,7 +185,7 @@ private fun KayAiApp() {
         }
     ) {
     Scaffold(
-        containerColor = Ink,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).shadow(18.dp, RoundedCornerShape(30.dp)),
@@ -264,10 +264,10 @@ private fun BottomDestination(item: Destination, current: Destination, icon: and
 
 @Composable
 private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuClick: () -> Unit) {
-    val foreground = if (homeStyle) HomeInk else Color(0xFFF1F0F8)
-    val surface = if (homeStyle) Color(0xFFF5F8FF) else Color(0xFF28233D)
+    val foreground = MaterialTheme.colorScheme.onSurface
+    val surface = MaterialTheme.colorScheme.surfaceVariant
     Row(
-        Modifier.fillMaxWidth().background(if (homeStyle) HomeBg else Ink)
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -281,7 +281,7 @@ private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuCli
             Text("KayAI", style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = foreground)
             if (!homeStyle) Text(if (providerConfigured) "AI provider key saved • test connection" else "Set up your AI provider",
-                style = MaterialTheme.typography.labelMedium, color = Muted)
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.weight(1f))
         Surface(
@@ -305,22 +305,22 @@ private fun HomeScreen(
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d"))
     val monthLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM"))
     Column(
-        Modifier.fillMaxSize().background(HomeBg).padding(horizontal = 18.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(22.dp)),
-            shape = RoundedCornerShape(22.dp), color = Color(0xFFD0E2FC)
+            shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Bolt, null, tint = Color(0xFF438EDB), modifier = Modifier.size(26.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(if (providerConfigured) "AI key saved • verify connection" else "Free setup • connect your AI",
-                        color = HomeInk, fontWeight = FontWeight.Bold)
+                        color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text(if (providerConfigured) "API key is stored securely. Test it in Settings before use."
                         else "Choose an AI provider and add your API key in Settings",
-                        color = HomeMuted, style = MaterialTheme.typography.bodySmall)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = openSettings) {
                     Text(if (providerConfigured) "Settings" else "Activate", color = Color(0xFF438EDB))
@@ -336,7 +336,7 @@ private fun HomeScreen(
                     fontWeight = FontWeight.ExtraBold)
             }
             Surface(
-                shape = RoundedCornerShape(22.dp), color = Glass,
+                shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.shadow(12.dp, RoundedCornerShape(22.dp))
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -369,18 +369,18 @@ private fun HomeScreen(
 
         Surface(
             modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp)),
-            shape = RoundedCornerShape(28.dp), color = Color(0xFFD4E2F8)
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AttachFile, "Attachment", tint = HomeMuted)
+                Icon(Icons.Outlined.AttachFile, "Attachment", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("  KayAI se kuch bhi poochho…", Modifier.weight(1f).clickable { openChat() },
                     color = HomeMuted, style = MaterialTheme.typography.bodyLarge)
                 Surface(
                     modifier = Modifier.size(44.dp).clickable { openChat() },
                     shape = CircleShape, color = Glass
                 ) {
-                    Icon(Icons.Outlined.Send, "Open chat", tint = HomeInk, modifier = Modifier.padding(12.dp))
+                    Icon(Icons.Outlined.Send, "Open chat", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(12.dp))
                 }
             }
         }
@@ -581,11 +581,11 @@ private fun ChatScreen(secrets: SecureSecretStore) {
 private fun MessageBubble(message: ChatMessage) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
-            color = if (message.fromUser) Color(0xFF342D52) else Panel,
+            color = if (message.fromUser) Color(0xFF342D52) else MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(18.dp)
         ) {
             Text(message.text, Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                color = Color(0xFFF1F0F8), style = MaterialTheme.typography.bodyMedium)
+                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -613,7 +613,7 @@ private fun MemoryScreen(store: MemoryStore) {
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(memories) { memory ->
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(memory, Modifier.weight(1f))
                         TextButton(onClick = { store.remove(memory); memories.remove(memory) }) {
@@ -634,7 +634,7 @@ private fun MemoryScreen(store: MemoryStore) {
 }
 
 @Composable
-private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boolean) -> Unit) {
+private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boolean) -> Unit, themeMode: String, onThemeChanged: (String) -> Unit) {
     val context = LocalContext.current
     var key by remember { mutableStateOf("") }
     var providerId by remember {
@@ -670,6 +670,28 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("iOS-inspired appearance", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("light" to "Light", "dark" to "Dark", "amoled" to "AMOLED").forEach { (mode, label) ->
+                        val selected = themeMode == mode
+                        Surface(
+                            modifier = Modifier.weight(1f).clickable { onThemeChanged(mode) },
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                        ) {
+                            Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                Text(if (selected) "Selected" else "Tap to apply", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Text("AI provider", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
