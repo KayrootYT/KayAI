@@ -653,6 +653,6 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         }
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. No background microphone, accessibility, notification, or contact access is enabled by this foundation.", color = Muted)
+        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to Gemini only after a wake phrase.", color = Muted)
     }
 }
