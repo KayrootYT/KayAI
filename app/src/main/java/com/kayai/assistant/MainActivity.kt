@@ -126,7 +126,7 @@ private fun KayAiApp() {
     Scaffold(
         containerColor = Ink,
         bottomBar = {
-            NavigationBar(containerColor = Panel) {
+            NavigationBar(containerColor = if (destination == Destination.HOME) HomeBg else Panel) {
                 Destination.values().forEach { item ->
                     val icon = when (item) {
                         Destination.HOME -> Icons.Outlined.Home
@@ -145,7 +145,7 @@ private fun KayAiApp() {
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AppHeader(providerConfigured, destination == Destination.HOME)
+            AppHeader(providerConfigured, destination == Destination.HOME, onMenuClick = { destination = Destination.SETTINGS })
             when (destination) {
                 Destination.HOME -> HomeScreen(
                     providerConfigured = providerConfigured,
@@ -165,7 +165,7 @@ private fun KayAiApp() {
 }
 
 @Composable
-private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean) {
+private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuClick: () -> Unit) {
     val foreground = if (homeStyle) HomeInk else Color(0xFFF1F0F8)
     val surface = if (homeStyle) Color(0xFFF5F8FF) else Color(0xFF28233D)
     Row(
@@ -174,7 +174,7 @@ private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape).clickable { },
+            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape).clickable { onMenuClick() },
             shape = CircleShape, color = surface
         ) {
             Icon(Icons.Outlined.Menu, "Open menu", tint = foreground, modifier = Modifier.padding(13.dp))
