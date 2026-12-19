@@ -109,7 +109,7 @@ internal fun KayAiFeatureScreen(title:String) {
     Text("Create a campaign draft and share it yourself. No account is connected and nothing is auto-posted.",color=Color(0xFFADB0C0))
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Product / campaign idea")},minLines=3)
     Button(onClick={output=if(input.isBlank())"Enter an idea first." else "Campaign draft:\n"+input.trim()+"\n\nDiscover what makes it useful. Learn more today!"}){Text("Create draft")}
-    if(output.startsWith("Campaign draft")) TextButton(onClick={share(output)}.let { {} }) { Text("Share draft") }
+    if(output.startsWith("Campaign draft")) TextButton(onClick={share(output)}) { Text("Share draft") }
    }
    "Documents" -> {
     Text("Open a document with Android's system picker. KayAI does not upload it.",color=Color(0xFFADB0C0))
