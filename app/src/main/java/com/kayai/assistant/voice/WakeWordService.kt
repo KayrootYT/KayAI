@@ -1,0 +1,205 @@
+package com.kayai.assistant.voice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import androidx.core.app.NotificationCompat
+import com.kayai.assistant.MainActivity
+import com.kayai.assistant.ai.GeminiClient
+import com.kayai.assistant.security.SecureSecretStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** User-started microphone foreground service. Prefers Android's on-device speech service. */
+class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var awaitingCommand = false
+    private var restarting = false
+    private val stopped = AtomicBoolean(false)
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        tts = TextToSpeech(this, this)
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KayAI:WakeWord").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification())
+        }
+        stopped.set(false)
+        startRecognition()
+        return START_NOT_STICKY
+    }
+
+    private fun startRecognition() {
+        if (stopped.get() || restarting) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak("Speech recognition is not available on this phone.")
+            stopSelf()
+            return
+        }
+        runCatching {
+            recognizer?.destroy()
+            recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }.also { it.setRecognitionListener(this) }
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("en", "IN").toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale("en", "IN").toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            recognizer?.startListening(request)
+        }.onFailure { scheduleRestart() }
+    }
+
+    override fun onResults(results: android.os.Bundle?) {
+        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+        if (spoken.isNotBlank()) {
+            if (!awaitingCommand && isWakePhrase(spoken)) {
+                awaitingCommand = true
+                speak("Yes, I'm listening. Go ahead.")
+            } else if (awaitingCommand && !isWakePhrase(spoken)) {
+                awaitingCommand = false
+                answer(spoken)
+            }
+        }
+        scheduleRestart()
+    }
+
+    private fun answer(prompt: String) {
+        scope.launch {
+            try {
+                val key = SecureSecretStore(this@WakeWordService).get("gemini.api_key")
+                    ?: throw IllegalStateException("Gemini API key is missing. Open KayAI Settings.")
+                val response = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    GeminiClient(key).generate(prompt)
+                }
+                speak(response)
+            } catch (failure: Exception) {
+                speak(failure.message ?: "I couldn't get a response. Please try again.")
+            }
+        }
+    }
+
+    private fun isWakePhrase(value: String): Boolean {
+        val normalized = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
+        return listOf("hey kay", "hello kay", "wake up kay", "hey k", "hello k").any { normalized.contains(it) }
+    }
+
+    private fun speak(message: String) {
+        if (!ttsReady || message.isBlank()) return
+        tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
+    }
+
+    private fun scheduleRestart() {
+        if (stopped.get() || restarting) return
+        restarting = true
+        android.os.Handler(mainLooper).postDelayed({
+            restarting = false
+            startRecognition()
+        }, 500)
+    }
+
+    override fun onError(error: Int) {
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) stopSelf() else scheduleRestart()
+    }
+    override fun onReadyForSpeech(params: android.os.Bundle?) {}
+    override fun onBeginningOfSpeech() {}
+    override fun onRmsChanged(rmsdB: Float) {}
+    override fun onBufferReceived(buffer: ByteArray?) {}
+    override fun onEndOfSpeech() {}
+    override fun onPartialResults(partialResults: android.os.Bundle?) {}
+    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+
+    override fun onInit(status: Int) {
+        ttsReady = status == TextToSpeech.SUCCESS
+        if (ttsReady) tts?.language = Locale("en", "IN")
+    }
+
+    private fun notification(): Notification {
+        val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 2,
+            Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("KayAI voice assistant")
+            .setContentText("Listening for Hey Kay • tap Stop to disable")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL_ID, "KayAI voice listening", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Visible status while KayAI listens for its wake phrase"
+            channel.setShowBadge(false)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        stopped.set(true)
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        if (wakeLock?.isHeld == true) wakeLock?.release()
+        wakeLock = null
+        scope.cancel()
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.kayai.assistant.voice.START"
+        const val ACTION_STOP = "com.kayai.assistant.voice.STOP"
+        private const val CHANNEL_ID = "kayai_voice"
+        private const val NOTIFICATION_ID = 4201
+    }
+}
