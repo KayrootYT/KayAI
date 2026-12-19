@@ -65,12 +65,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -95,6 +97,9 @@ import com.kayai.assistant.data.StoredMessage
 import com.kayai.assistant.security.SecureSecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 
 private val HomeBg = Color(0xFFE2ECFC)
 private val HomeInk = Color(0xFF172344)
@@ -104,6 +109,8 @@ private val Ink = Color(0xFF090A10)
 private val Panel = Color(0xFF171925)
 private val Muted = Color(0xFFADB0C0)
 private val Accent = Color(0xFFB8A6FF)
+private const val THEME_PREFS = "kayai_appearance"
+private const val THEME_KEY = "mode"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,11 +126,13 @@ private enum class Destination(val label: String) {
 private data class ChatMessage(val id: Long, val text: String, val fromUser: Boolean)
 
 @Composable
-private fun KayAiTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Accent, secondary = Color(0xFF8DD9D0),
-        background = Ink, surface = Panel
-    ), content = content)
+private fun KayAiTheme(mode: String, content: @Composable () -> Unit) {
+    val scheme = when (mode) {
+        "light" -> lightColorScheme(primary = Color(0xFF4269D8), secondary = Color(0xFF557DB8), background = Color(0xFFF3F5FA), surface = Color.White, surfaceVariant = Color(0xFFE8ECF4), onBackground = Color(0xFF151B2B), onSurface = Color(0xFF151B2B), onSurfaceVariant = Color(0xFF68738A))
+        "amoled" -> darkColorScheme(primary = Color(0xFFB8A6FF), secondary = Color(0xFF8DD9D0), background = Color.Black, surface = Color(0xFF08090D), surfaceVariant = Color(0xFF11131A), onBackground = Color(0xFFF3F3F8), onSurface = Color(0xFFF3F3F8), onSurfaceVariant = Color(0xFFA7A9B6))
+        else -> darkColorScheme(primary = Accent, secondary = Color(0xFF8DD9D0), background = Color(0xFF0C0D14), surface = Color(0xFF171925), surfaceVariant = Color(0xFF222536), onBackground = Color(0xFFF1F0F8), onSurface = Color(0xFFF1F0F8), onSurfaceVariant = Color(0xFFADB0C0))
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 @Composable
