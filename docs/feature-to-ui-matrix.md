@@ -5,7 +5,7 @@ This matrix converts the feature families found in the Maya APK archives into a 
 | Capability evidenced in archives | KayAI screen / entry point | Required Settings | Android access / permission | Backend need | Required verification |
 |---|---|---|---|---|---|
 | AI chat and conversation history | Chat; conversation drawer | Default model, response style, history retention | None for text-only chat | Provider adapter; optional account sync | Streaming, retry, offline state, delete/export history |
-| Multiple model providers and routing | Models in Settings; model picker in Chat | Provider enablement, model, BYOK key, fallback order | Internet | Provider adapters; key vault only if hosted | Invalid key, timeout, rate limit, provider fallback |
+| Multiple model providers and routing | Settings → AI provider; Chat | Provider selection and BYOK key | Internet | Direct provider adapters; no hosted gateway | Provider catalog tests added; real key/timeout/rate-limit tests and device verification pending |
 | Live voice conversation | Voice screen and mic action | Voice mode, language, output voice, interruption | Microphone; foreground service while active | Optional speech/model provider | Audio focus, lifecycle, stop, permission denial, Bluetooth |
 | Speech recognition / STT | Voice screen | STT engine, language, local/cloud mode | Microphone | Optional STT adapter | Partial/final results, silence, cancellation, offline |
 | Text-to-speech / voice personas | Voice screen | Voice, speed, pitch, persona | Audio output | Optional TTS provider | Audio routing, interruption, accessibility |
@@ -15,7 +15,7 @@ This matrix converts the feature families found in the Maya APK archives into a 
 | Agentic tasks / subagents | Agents screen; task composer | Autonomy level, tool permissions, confirmation policy | Depends on selected tool | Task orchestration, queue and audit | Plan preview, idempotency, cancellation, retries |
 | Tool registry / action approvals | Tools screen and approval sheet | Per-tool allow/deny and risk policy | Per tool | Tool execution APIs/connectors | No side effect without approval; replay protection |
 | Browser and web research | Browser / Research screen | Search provider, safe browsing, history | Internet | Search adapters; optional hosted fetch | URL validation, redirect handling, source citations |
-| Maps / places | Tools → Places | Maps provider and location mode | Location only for nearby/current position | Maps/places API | Denial path, coarse vs precise, no background location |
+| Maps / places | Tools → Places | Maps provider and location mode | Location only for nearby/current position | Maps/places API | Not implemented |
 | App launching and screen automation | Tools → Automation | Per-app allowlist, confirmation, timeout | Accessibility service only after explicit opt-in | Usually local; optional task planner | Window-change abort, target revalidation, cancel, audit |
 | Notification assistant | Tools → Notifications | Per-app/category filters, local-only processing | Notification listener access | None by default; optional sync only by consent | OTP redaction, private content retention, revoke |
 | App lock / face lock / biometric gate | Security screen | Lock mode, timeout, protected apps | Biometric/device credential; camera only if truly required | None | Fallback, lockout, lifecycle, secure window |
@@ -60,3 +60,12 @@ The exact visible Tools categories should be permission-aware and hide unsupport
 ## Status
 
 The current GitHub client contains only the first Compose shell. This matrix is the target map for the next implementation phases; all feature rows remain **not implemented** until verified in code and tests.
+
+
+## Verified implementation updates (2026-12-19)
+
+- **AI provider routing:** initial direct BYOK adapters are implemented for Gemini and nine OpenAI-compatible providers. Keys are stored with the Android Keystore-backed secret store. Settings can make a real test request. Unit tests cover provider IDs and endpoint metadata. GitHub Actions run #62 passed for the provider/memory/rules code present at that commit; later commits require their own build verification.
+- **Memory and assistant rules:** locally stored memories and saved assistant rules are added to the current user prompt as bounded context. This is local-only memory, not remote semantic memory or cross-device sync.
+- **Markets:** the drawer's Markets screen now fetches live cryptocurrency quotes through CoinGecko's public API, in USD and INR, for BTC, ETH, SOL, BNB, XRP, ADA, DOGE, TRX, TON and LINK. It does not provide stock prices. Public API rate limits and availability apply; the market screen's own CI verification is pending.
+- **Not yet a hosted backend:** no KayAI account service, OAuth token exchange, remote memory service, task queue, push service or connector backend has been deployed. Do not show those as connected.
+- **Browser:** currently delegates opening a URL to Android's installed browser. Search/research with indexed results and citations is not implemented.
