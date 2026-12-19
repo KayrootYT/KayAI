@@ -218,7 +218,7 @@ private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuCli
         Column(Modifier.padding(start = 14.dp)) {
             Text("KayAI", style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = foreground)
-            if (!homeStyle) Text(if (providerConfigured) "AI provider connected" else "Set up your AI provider",
+            if (!homeStyle) Text(if (providerConfigured) "AI provider key saved • test connection" else "Set up your AI provider",
                 style = MaterialTheme.typography.labelMedium, color = Muted)
         }
         Spacer(Modifier.weight(1f))
@@ -254,10 +254,10 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Bolt, null, tint = Color(0xFF438EDB), modifier = Modifier.size(26.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(if (providerConfigured) "AI is ready" else "Free setup • connect your AI",
+                    Text(if (providerConfigured) "AI key saved • verify connection" else "Free setup • connect your AI",
                         color = HomeInk, fontWeight = FontWeight.Bold)
-                    Text(if (providerConfigured) "KayAI is connected to Gemini 3.5 Flash-Lite"
-                        else "Add your Gemini API key to start chatting",
+                    Text(if (providerConfigured) "API key is stored securely. Test it in Settings before use."
+                        else "Choose an AI provider and add your API key in Settings",
                         color = HomeMuted, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = openSettings) {
@@ -282,7 +282,7 @@ private fun HomeScreen(
                     Icon(Icons.Outlined.Bolt, null, tint = Color(0xFFE49B24))
                     Column(Modifier.padding(start = 8.dp)) {
                         Text("AI", color = HomeInk, fontWeight = FontWeight.Bold)
-                        Text(if (providerConfigured) "Ready" else "Setup", color = HomeMuted)
+                        Text(if (providerConfigured) "Key saved" else "Setup", color = HomeMuted)
                     }
                 }
             }
