@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kayai.assistant.data.MarketDataClient
 import com.kayai.assistant.data.MarketQuote
+import com.kayai.assistant.ai.FeatureAiService
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.util.Locale
@@ -94,6 +95,7 @@ internal fun KayAiFeatureScreen(title:String) {
  var score by remember(title) { mutableIntStateOf(0) }
  var marketQuotes by remember(title) { mutableStateOf<List<MarketQuote>>(emptyList()) }
  var marketLoading by remember(title) { mutableStateOf(false) }
+ var actionLoading by remember(title) { mutableStateOf(false) }
  val scope = rememberCoroutineScope()
  fun launch(intent:Intent,success:String) {
   runCatching { if(intent.resolveActivity(context.packageManager)==null) error("No compatible app is installed."); context.startActivity(intent); output=success }
@@ -148,10 +150,20 @@ internal fun KayAiFeatureScreen(title:String) {
     }
    }
    "Marketing" -> {
-    Text("Create a campaign draft and share it yourself. No account is connected and nothing is auto-posted.",color=Color(0xFFADB0C0))
-    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Product / campaign idea")},minLines=3)
-    Button(onClick={output=if(input.isBlank())"Enter an idea first." else "Campaign draft:\n"+input.trim()+"\n\nDiscover what makes it useful. Learn more today!"}){Text("Create draft")}
-    if(output.startsWith("Campaign draft")) TextButton(onClick={share(output)}) { Text("Share draft") }
+    Text("Generate campaign copy using your selected AI provider. Nothing is posted automatically; review before sharing.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Product, audience, facts and campaign goal")},minLines=4)
+    Button(onClick={
+     scope.launch {
+      actionLoading=true;output=""
+      try {
+       output=FeatureAiService.generate(context,"Create a marketing campaign draft based only on these supplied facts. Include a short headline, concise body copy and call to action. Clearly mark any missing product details instead of inventing them.\\n\\n"+input)
+      } catch(e:Exception) { output=e.message ?: "Campaign generation failed." }
+      finally { actionLoading=false }
+     }
+    },enabled=input.isNotBlank()&&!actionLoading) {
+     if(actionLoading) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp) else Text("Generate with AI")
+    }
+    if(output.isNotBlank()&&!actionLoading) TextButton(onClick={share(output)}) { Text("Share draft") }
    }
    "Documents" -> {
     Text("Open a document with Android's system picker. KayAI does not upload it.",color=Color(0xFFADB0C0))
