@@ -50,3 +50,48 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  telegram-notify:
+    name: Telegram CI notification
+    runs-on: ubuntu-latest
+    needs: [debug-build]
+    if: always()
+    steps:
+      - name: Send build result to Telegram channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BUILD_RESULT: ${{ needs.debug-build.result }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${TELEGRAM_BOT_TOKEN}" || -z "${TELEGRAM_CHAT_ID}" ]]; then
+            echo "::warning::Telegram notification skipped. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID repository Actions secrets."
+            exit 0
+          fi
+
+          case "${BUILD_RESULT}" in
+            success) STATUS="✅ BUILD SUCCESS" ;;
+            failure) STATUS="❌ BUILD FAILED" ;;
+            cancelled) STATUS="⚠️ BUILD CANCELLED" ;;
+            *) STATUS="ℹ️ BUILD ${BUILD_RESULT^^}" ;;
+          esac
+
+          MESSAGE="${STATUS}
+          Repository: ${REPOSITORY}
+          Branch: ${BRANCH}
+          Run: #${RUN_NUMBER}
+          Commit: ${COMMIT}
+          Details: ${RUN_URL}"
+
+          curl --fail --silent --show-error \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            --data "disable_web_page_preview=true"
