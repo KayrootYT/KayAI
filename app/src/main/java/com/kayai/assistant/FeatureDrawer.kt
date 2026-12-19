@@ -189,8 +189,15 @@ internal fun KayAiFeatureScreen(title:String) {
     Button(onClick={score++}){Text("Tap!")};TextButton(onClick={score=0}){Text("Reset")}
    }
    "Browser" -> {
-    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Website URL")},singleLine=true)
-    Button(onClick={val url=if(input.startsWith("http://")||input.startsWith("https://"))input.trim() else "https://"+input.trim();launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)),"Browser opened.")},enabled=input.isNotBlank()){Text("Open website")}
+    Text("Open a website directly or search the web with DuckDuckGo in your installed browser.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Website URL or search query")},singleLine=true)
+    Button(onClick={
+     val value=input.trim()
+     val isUrl=value.startsWith("https://")||value.startsWith("http://")
+     val hasDomain=value.contains(".")&&!value.contains(" ")
+     val url=when { isUrl -> value; hasDomain -> "https://$value"; else -> "https://duckduckgo.com/?q="+Uri.encode(value) }
+     launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)),"Browser/search opened.")
+    },enabled=input.isNotBlank()){Text("Open / Search")}
    }
    "Accessibility" -> {
     Text("Accessibility controls are managed by Android. KayAI does not enable an accessibility service automatically.",color=Color(0xFFADB0C0))
