@@ -54,7 +54,7 @@ object ReminderScheduler {
     internal fun removeFired(context:Context,id:Int) = write(context,read(context).filterNot { it.id==id })
 
     private fun read(context:Context):List<LocalReminder> = runCatching {
-        val array=JSONArray(context.getSharedPreferences(PREFS,0).getString(KEY,"[]"))
+        val array=JSONArray(context.getSharedPreferences(PREFS,0).getString(KEY,"[]").orEmpty())
         (0 until array.length()).map { i -> array.getJSONObject(i).let { LocalReminder(it.getInt("id"),it.getString("title"),it.getLong("at")) } }
     }.getOrDefault(emptyList())
 
