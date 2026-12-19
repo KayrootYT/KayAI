@@ -9,14 +9,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+data class GeminiTurn(val role: String, val text: String)
+
 class GeminiClient(
     private val apiKey: String,
     private val model: String = "gemini-2.5-flash"
 ) {
     init { require(apiKey.isNotBlank()) { "Gemini API key is required" } }
 
-    suspend fun generate(prompt: String): String = withContext(Dispatchers.IO) {
-        require(prompt.isNotBlank()) { "Message cannot be empty" }
+    suspend fun generate(prompt: String): String =
+        generate(listOf(GeminiTurn("user", prompt)))
+
+    suspend fun generate(history: List<GeminiTurn>): String = withContext(Dispatchers.IO) {
+        require(history.isNotEmpty() && history.any { it.role == "user" && it.text.isNotBlank() }) {
+            "Conversation cannot be empty"
+        }
         val encodedKey = URLEncoder.encode(apiKey, Charsets.UTF_8.name())
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$encodedKey"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -28,12 +35,16 @@ class GeminiClient(
             setRequestProperty("Accept", "application/json")
         }
         try {
+            val contents = org.json.JSONArray()
+            history.filter { it.role == "user" || it.role == "model" }.forEach { turn ->
+                if (turn.text.isNotBlank()) {
+                    contents.put(JSONObject().put("role", turn.role).put(
+                        "parts", org.json.JSONArray().put(JSONObject().put("text", turn.text))
+                    ))
+                }
+            }
             val payload = JSONObject()
-                .put("contents", org.json.JSONArray().put(
-                    JSONObject().put("role", "user").put(
-                        "parts", org.json.JSONArray().put(JSONObject().put("text", prompt))
-                    )
-                ))
+                .put("contents", contents)
                 .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 2048))
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
