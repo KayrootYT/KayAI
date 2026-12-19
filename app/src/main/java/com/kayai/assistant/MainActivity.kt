@@ -125,7 +125,8 @@ private fun KayAiApp() {
                 Destination.HOME -> HomeScreen(
                     providerConfigured = providerConfigured,
                     openChat = { destination = Destination.CHAT },
-                    openSettings = { destination = Destination.SETTINGS }
+                    openSettings = { destination = Destination.SETTINGS },
+                    openMemory = { destination = Destination.MEMORY }
                 )
                 Destination.CHAT -> ChatScreen(secrets)
                 Destination.MEMORY -> MemoryScreen(MemoryStore(context))
@@ -162,7 +163,7 @@ private fun AppHeader(providerConfigured: Boolean) {
 }
 
 @Composable
-private fun HomeScreen(providerConfigured: Boolean, openChat: () -> Unit, openSettings: () -> Unit) {
+private fun HomeScreen(providerConfigured: Boolean, openChat: () -> Unit, openSettings: () -> Unit, openMemory: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
             colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -182,7 +183,7 @@ private fun HomeScreen(providerConfigured: Boolean, openChat: () -> Unit, openSe
         Text("Workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         HomeAction("Chat with KayAI", "Ask questions and continue saved conversations", openChat)
         HomeAction("AI provider", "Configure and test your Gemini API key", openSettings)
-        HomeAction("Privacy-first memory", "Review and remove saved notes on this device", openChat)
+        HomeAction("Privacy-first memory", "Review and remove saved notes on this device", openMemory)
     }
 }
 
@@ -342,6 +343,7 @@ private fun MemoryScreen(store: MemoryStore) {
 
 @Composable
 private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boolean) -> Unit) {
+    val context = LocalContext.current
     var key by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(secrets.contains("gemini.api_key")) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -363,8 +365,8 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                 OutlinedButton(onClick = {
                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://aistudio.google.com/app/apikey"))
-                    runCatching { android.app.Application.getProcessName(); /* keep launch on UI thread */ }
-                    // Launching is delegated to the current Android context below.
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { status = "Unable to open Google AI Studio: ${it.message}" }
                 }) { Text("Google AI Studio: aistudio.google.com/app/apikey") }
                 OutlinedTextField(
                     value = key, onValueChange = { key = it }, modifier = Modifier.fillMaxWidth(),
