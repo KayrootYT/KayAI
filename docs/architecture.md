@@ -53,3 +53,10 @@ Classify tools by risk. Read-only tools may run under the user's configured poli
 ## First milestone
 
 Buildable Android Compose shell, CI debug build, no sensitive permissions, and honest disconnected-provider state. Next milestones add local persistence and provider adapters behind tests, then voice, memory, agents and optional device integrations.
+
+
+## Implemented provider API routing (2026-12-19)
+
+The Android client now has a BYOK provider router in `ai/ProviderApiClient.kt`. It supports Gemini through the existing Gemini adapter and OpenAI-compatible chat-completions endpoints for OpenAI, OpenRouter, DeepSeek, Groq, Together AI, Mistral, xAI, NVIDIA NIM and DeepInfra. Provider selection and credentials are stored locally; API keys are encrypted using Android Keystore through `SecureSecretStore`. Chat requests are routed to the selected provider, and Settings can run a real test request before the user relies on that key.
+
+This is **direct client-to-provider API access**, not a KayAI-hosted backend. Each user supplies their own key and is subject to that provider's pricing, rate limits, terms and availability. The decompiled Maya APK archives do not include Maya's server source, server credentials, OAuth secrets or database; those cannot be copied or connected. A separate KayAI backend is still required for account auth, OAuth callbacks, shared task queues, remote memory sync and push delivery. Do not mark those capabilities connected until a real service is deployed and contract-tested.
