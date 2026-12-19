@@ -61,28 +61,30 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
             startForeground(NOTIFICATION_ID, notification())
         }
         stopped.set(false)
+        getSharedPreferences("kayai_voice_state", Context.MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         startRecognition()
         return START_NOT_STICKY
     }
 
     private fun startRecognition() {
         if (stopped.get() || restarting || isSpeaking || pausedForResponse) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak("Speech recognition is not available on this phone.")
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            speak("Offline speech recognition is not available. Install an offline English India and Hindi speech pack, then try again.")
             stopSelf()
             return
         }
         runCatching {
             recognizer?.destroy()
-            recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(this)
-            }.also { it.setRecognitionListener(this) }
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                .also { it.setRecognitionListener(this) }
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("en", "IN").toLanguageTag())
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale("en", "IN").toLanguageTag())
+                if (Build.VERSION.SDK_INT >= 34) {
+                    putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+                    putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN"))
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
