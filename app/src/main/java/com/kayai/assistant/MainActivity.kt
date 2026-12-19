@@ -314,14 +314,14 @@ private fun OrbArtwork(modifier: Modifier = Modifier) {
                 val distance = radius * (0.12 + (i % 9) * 0.075)
                 val x = center.x + kotlin.math.cos(angle).toFloat() * distance
                 val y = center.y + kotlin.math.sin(angle).toFloat() * distance
-                drawCircle(Color(0xFFFFC45B), (1.5 + (i % 3) * 0.55).dp.toPx(), Offset(x, y))
+                drawCircle(Color(0xFFFFC45B), (1.5 + (i % 3) * 0.55).dp.toPx(), Offset(x.toFloat(), y.toFloat()))
                 if (i > 0) {
                     val prevAngle = (i - 1) * 2.399
                     val prevDistance = radius * (0.12 + ((i - 1) % 9) * 0.075)
                     drawLine(Color(0x66E8A34A),
-                        Offset(center.x + kotlin.math.cos(prevAngle).toFloat() * prevDistance,
-                            center.y + kotlin.math.sin(prevAngle).toFloat() * prevDistance),
-                        Offset(x, y), strokeWidth = 0.7.dp.toPx())
+                        Offset((center.x + kotlin.math.cos(prevAngle).toFloat() * prevDistance).toFloat(),
+                            (center.y + kotlin.math.sin(prevAngle).toFloat() * prevDistance).toFloat()),
+                        Offset(x.toFloat(), y.toFloat()), strokeWidth = 0.7.dp.toPx())
                 }
             }
         }
