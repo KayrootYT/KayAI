@@ -9,8 +9,8 @@ KayAI is an original, native Android AI assistant project. It is being developed
 - [x] Initial risk and capability inventory.
 - [ ] Full semantic audit of every relevant app-owned and obfuscated method.
 - [ ] Complete feature → screen → setting → permission → backend → test matrix.
-- [ ] KayAI Android client implementation and device testing.
-- [ ] KayAI backend implementation and deployment.
+- [x] Initial BYOK AI provider routing: Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Together AI, Mistral, xAI, NVIDIA NIM and DeepInfra (CI/device verification pending).\n- [ ] Remaining KayAI Android feature implementation and physical-device testing.
+- [ ] KayAI-hosted backend implementation and deployment (OAuth, remote memory, task queue and push; not present in Maya APK archives).
 - [ ] Release, privacy, licensing and security verification.
 
 See [docs/source-audit-stage-1.md](docs/source-audit-stage-1.md) and [docs/architecture.md](docs/architecture.md).
@@ -34,3 +34,8 @@ The first client milestone is a buildable Compose shell. AI provider connectivit
 ## Source archive limitation
 
 The supplied files are decoded APK resources/Smali and JADX decompilation, not the original Android Studio project or Maya server repository. Decompiled output may be incomplete or inaccurate. Findings are recorded with that limitation.
+
+
+## AI provider setup
+
+Open **Settings → AI provider**, enter a provider ID (`gemini`, `openai`, `openrouter`, `deepseek`, `groq`, `together`, `mistral`, `xai`, `nvidia` or `deepinfra`), save the selection, add that provider's own API key, then run **Test connection**. Keys are encrypted on-device with Android Keystore. Provider usage may cost money; KayAI does not bundle provider credits. The app calls these provider APIs directly; it does not yet have a hosted KayAI API gateway.
