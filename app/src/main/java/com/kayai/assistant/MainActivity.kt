@@ -564,12 +564,12 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
     val providerIdValid = provider.id == providerId
     val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
     var saved by remember { mutableStateOf(secrets.contains(secretName)) }
+    var status by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(providerId) {
         saved = secrets.contains(secretName)
         key = ""
         status = null
     }
-    var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var wakeEnabled by remember { mutableStateOf(context.getSharedPreferences("kayai_voice_state", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
@@ -637,7 +637,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         runCatching { secrets.put(secretName, key.trim()) }
-                            .onSuccess { saved = true; onProviderChanged(true); key = ""; status = "API key encrypted and saved on this device." }
+                            .onSuccess { saved = true; onProviderChanged(secrets.contains(secretName)); key = ""; status = "API key encrypted and saved on this device." }
                             .onFailure { status = it.message ?: "Could not save API key." }
                     }, enabled = key.isNotBlank() && !working) { Text("Save securely") }
                     OutlinedButton(onClick = {
