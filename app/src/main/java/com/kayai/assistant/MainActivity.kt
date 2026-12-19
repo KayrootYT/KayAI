@@ -361,7 +361,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Key, contentDescription = null, tint = Accent)
-                    Text(" Google Gemini", fontWeight = FontWeight.SemiBold)
+                    Text(" Gemini 3.5 Flash-Lite", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(if (saved) "Saved" else "Not set", color = if (saved) Color(0xFF8DD9D0) else Muted)
                 }
