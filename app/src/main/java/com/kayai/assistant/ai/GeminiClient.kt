@@ -47,6 +47,7 @@ class GeminiClient(
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Api-Revision", "2026-05-20")
             setRequestProperty("x-goog-api-key", apiKey)
         }
 
