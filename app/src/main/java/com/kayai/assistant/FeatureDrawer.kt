@@ -20,7 +20,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kayai.assistant.data.MarketDataClient
+import com.kayai.assistant.data.MarketQuote
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import java.util.Locale
 
 private data class DrawerEntry(val title: String, val section: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val drawerEntries = listOf(
@@ -88,6 +92,9 @@ internal fun KayAiFeatureScreen(title:String) {
  var input by remember(title) { mutableStateOf("") }
  var output by remember(title) { mutableStateOf("") }
  var score by remember(title) { mutableIntStateOf(0) }
+ var marketQuotes by remember(title) { mutableStateOf<List<MarketQuote>>(emptyList()) }
+ var marketLoading by remember(title) { mutableStateOf(false) }
+ val scope = rememberCoroutineScope()
  fun launch(intent:Intent,success:String) {
   runCatching { if(intent.resolveActivity(context.packageManager)==null) error("No compatible app is installed."); context.startActivity(intent); output=success }
    .onFailure { output=it.message ?: "Unable to open this feature." }
@@ -100,10 +107,45 @@ internal fun KayAiFeatureScreen(title:String) {
   Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
   when(title) {
    "Markets" -> {
-    Text("Manual watchlist. Live market prices are not connected; no prices are fabricated.",color=Color(0xFFADB0C0))
-    OutlinedTextField(input,{input=it.uppercase().take(12)},Modifier.fillMaxWidth(),label={Text("Stock / crypto symbol")},singleLine=true)
-    Button(onClick={if(input.isNotBlank()){val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet();set.add(input.trim());prefs.edit().putStringSet("watchlist",set).apply();input="";output="Symbol saved locally."}},enabled=input.isNotBlank()){Text("Add to watchlist")}
-    (prefs.getStringSet("watchlist",emptySet())?:emptySet()).sorted().forEach { symbol -> Row(verticalAlignment=Alignment.CenterVertically){Text(symbol,Modifier.weight(1f));TextButton(onClick={val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet();set.remove(symbol);prefs.edit().putStringSet("watchlist",set).apply();output=symbol+" removed."}){Text("Remove")}} }
+    Text("Live cryptocurrency prices from CoinGecko. INR and USD quotes; public API rate limits apply. Stocks are not supported in this view.",color=Color(0xFFADB0C0))
+    Text("Supported: "+MarketDataClient.supportedSymbols().joinToString(", "),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall)
+    OutlinedTextField(input,{input=it.uppercase().filter { ch -> ch.isLetter() }.take(8)},Modifier.fillMaxWidth(),label={Text("Crypto symbol (BTC, ETH, SOL…)")},singleLine=true)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     Button(onClick={
+      val symbol=input.trim().uppercase()
+      if(symbol in MarketDataClient.supportedSymbols()) {
+       val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet()
+       set.add(symbol);prefs.edit().putStringSet("watchlist",set).apply();input="";output="Added to watchlist."
+      } else output="Unsupported symbol. Use one from the supported list."
+     },enabled=input.isNotBlank()){Text("Add symbol")}
+     OutlinedButton(onClick={
+      val symbols=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).ifEmpty { setOf("BTC","ETH") }
+      scope.launch {
+       marketLoading=true;output=""
+       try { marketQuotes=MarketDataClient.fetch(symbols);output="Updated from CoinGecko." }
+       catch(e:Exception){output=e.message ?: "Market request failed."}
+       finally { marketLoading=false }
+      }
+     },enabled=!marketLoading){if(marketLoading) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp) else Text("Refresh live prices")}
+    }
+    (prefs.getStringSet("watchlist",emptySet())?:emptySet()).sorted().forEach { symbol ->
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Text(symbol,Modifier.weight(1f))
+      TextButton(onClick={val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet();set.remove(symbol);prefs.edit().putStringSet("watchlist",set).apply();marketQuotes=marketQuotes.filterNot{it.symbol==symbol};output=symbol+" removed."}){Text("Remove")}
+     }
+    }
+    marketQuotes.forEach { quote ->
+     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171925)),shape=RoundedCornerShape(16.dp)) {
+      Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+       Row(verticalAlignment=Alignment.CenterVertically) {
+        Text("${quote.name} (${quote.symbol})",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+        Text(quote.change24h?.let { String.format(Locale.US,"%+.2f%%",it) } ?: "—",color=if((quote.change24h ?: 0.0)>=0) Color(0xFF8DD9D0) else Color(0xFFFF9B9B))
+       }
+       Text("₹"+String.format(Locale.US,"%,.2f",quote.inr),style=MaterialTheme.typography.titleLarge)
+       Text("$"+String.format(Locale.US,"%,.2f",quote.usd),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall)
+      }
+     }
+    }
    }
    "Marketing" -> {
     Text("Create a campaign draft and share it yourself. No account is connected and nothing is auto-posted.",color=Color(0xFFADB0C0))
