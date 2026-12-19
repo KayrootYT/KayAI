@@ -57,7 +57,14 @@ jobs:
     needs: [debug-build]
     if: always()
     steps:
-      - name: Send build result to Telegram channel
+      - name: Download debug APK
+        if: needs.debug-build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: KayAI-debug-apk
+          path: ./dist
+
+      - name: Send build result and APK to Telegram channel
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -91,14 +98,30 @@ jobs:
 
           RESPONSE_FILE="$(mktemp)"
           trap 'rm -f "${RESPONSE_FILE}"' EXIT
-          HTTP_STATUS="$(curl --silent --show-error \
-            --output "${RESPONSE_FILE}" \
-            --write-out "%{http_code}" \
-            --request POST \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}" \
-            --data "disable_web_page_preview=true")"
+          if [[ "${BUILD_RESULT}" == "success" ]]; then
+            APK_PATH="./dist/app-debug.apk"
+            if [[ ! -f "${APK_PATH}" ]]; then
+              echo "::error::Build succeeded but APK artifact was not downloaded."
+              exit 1
+            fi
+            HTTP_STATUS="$(curl --silent --show-error \
+              --output "${RESPONSE_FILE}" \
+              --write-out "%{http_code}" \
+              --request POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+              --form "chat_id=${TELEGRAM_CHAT_ID}" \
+              --form "document=@${APK_PATH};type=application/vnd.android.package-archive" \
+              --form-string "caption=${MESSAGE} - KayAI debug APK attached")"
+          else
+            HTTP_STATUS="$(curl --silent --show-error \
+              --output "${RESPONSE_FILE}" \
+              --write-out "%{http_code}" \
+              --request POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${MESSAGE}" \
+              --data "disable_web_page_preview=true")"
+          fi
 
           echo "Telegram API HTTP status: ${HTTP_STATUS}"
           python3 - "${RESPONSE_FILE}" <<'PY'
