@@ -1,0 +1,167 @@
+package com.kayai.assistant
+
+import android.content.Intent
+import android.net.Uri
+import android.os.BatteryManager
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
+
+private data class DrawerEntry(val title: String, val section: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val drawerEntries = listOf(
+ DrawerEntry("Home","HOME",Icons.Outlined.Home), DrawerEntry("Maya Home","HOME",Icons.Outlined.Home),
+ DrawerEntry("Markets","KAAM-KAAJ",Icons.Outlined.TrendingUp), DrawerEntry("Marketing","KAAM-KAAJ",Icons.Outlined.Campaign),
+ DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
+ DrawerEntry("Website / Coding","KAAM-KAAJ",Icons.Outlined.Code), DrawerEntry("Terminal","KAAM-KAAJ",Icons.Outlined.Terminal),
+ DrawerEntry("Games with Maya","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language),
+ DrawerEntry("Accessibility","KAAM-KAAJ",Icons.Outlined.AccessibilityNew), DrawerEntry("Settings","SYSTEM",Icons.Outlined.Settings),
+ DrawerEntry("Maya ke rules","SYSTEM",Icons.Outlined.Policy), DrawerEntry("PC ⇄ Phone","SYSTEM",Icons.Outlined.SwapHoriz),
+ DrawerEntry("Privacy Policy","AUR",Icons.Outlined.Lock), DrawerEntry("About","AUR",Icons.Outlined.Info),
+ DrawerEntry("Upgrade","AUR",Icons.Outlined.Star), DrawerEntry("Notifications","AUR",Icons.Outlined.Notifications)
+)
+
+@Composable
+internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
+ val context = LocalContext.current
+ var query by remember { mutableStateOf("") }
+ val battery = remember { runCatching { context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } }.getOrNull() }
+ Surface(color=Color(0xFFE2ECFC), modifier=Modifier.fillMaxSize()) {
+  Column(Modifier.fillMaxSize().padding(horizontal=12.dp, vertical=14.dp)) {
+   Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
+    Surface(color=Color(0xFF142B52), shape=RoundedCornerShape(12.dp), modifier=Modifier.size(44.dp)) {
+     Icon(Icons.Outlined.AutoAwesome,"KayAI",tint=Color(0xFFB9D9FF),modifier=Modifier.padding(10.dp))
+    }
+    Column(Modifier.padding(start=12.dp)) {
+     Text("KayAI",color=Color(0xFF172344),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+     Text("Your personal AI assistant",color=Color(0xFF536487),style=MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.weight(1f))
+    Surface(color=Color(0xFFF7FAFF),shape=CircleShape) {
+     Row(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+      Icon(Icons.Outlined.Bolt,null,tint=Color(0xFFE49B24))
+      Text(battery?.let { " " + it + "%" } ?: " Energy",color=Color(0xFF172344),fontWeight=FontWeight.SemiBold)
+     }
+    }
+   }
+   OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().padding(vertical=12.dp),singleLine=true,
+    placeholder={Text("Settings me dhundo")},leadingIcon={Icon(Icons.Outlined.Search,"Search menu")})
+   LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+    val filtered=drawerEntries.filter { it.title.contains(query,true) || it.section.contains(query,true) }
+    listOf("HOME","KAAM-KAAJ","SYSTEM","AUR").forEach { section ->
+     val entries=filtered.filter { it.section==section }
+     if(entries.isNotEmpty()) {
+      item { Text(section,Modifier.padding(start=12.dp,top=12.dp,bottom=3.dp),color=Color(0xFF536487),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold) }
+      items(entries) { entry ->
+       NavigationDrawerItem(
+        label={Text(entry.title,fontWeight=FontWeight.SemiBold)},selected=false,onClick={onSelect(entry.title)},
+        icon={Icon(entry.icon,null)},shape=RoundedCornerShape(18.dp),
+        colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color(0xFFF7FAFF),unselectedIconColor=Color(0xFF2868AE),unselectedTextColor=Color(0xFF172344))
+       )
+      }
+     }
+    }
+    item { Text("KayAI • Android",Modifier.padding(12.dp),color=Color(0xFF536487),style=MaterialTheme.typography.labelSmall) }
+   }
+  }
+ }
+}
+
+@Composable
+internal fun KayAiFeatureScreen(title:String) {
+ val context=LocalContext.current
+ val prefs=remember { context.getSharedPreferences("kayai_feature_data",0) }
+ var input by remember(title) { mutableStateOf("") }
+ var output by remember(title) { mutableStateOf("") }
+ var score by remember(title) { mutableIntStateOf(0) }
+ fun launch(intent:Intent,success:String) {
+  runCatching { if(intent.resolveActivity(context.packageManager)==null) error("No compatible app is installed."); context.startActivity(intent); output=success }
+   .onFailure { output=it.message ?: "Unable to open this feature." }
+ }
+ fun share(text:String) {
+  val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,text) }
+  launch(Intent.createChooser(send,"Share with"),"Android share sheet opened.")
+ }
+ Column(Modifier.fillMaxSize().background(Color(0xFF090A10)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+  Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+  when(title) {
+   "Markets" -> {
+    Text("Manual watchlist. Live market prices are not connected; no prices are fabricated.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it.uppercase().take(12)},Modifier.fillMaxWidth(),label={Text("Stock / crypto symbol")},singleLine=true)
+    Button(onClick={if(input.isNotBlank()){val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet();set.add(input.trim());prefs.edit().putStringSet("watchlist",set).apply();input="";output="Symbol saved locally."}},enabled=input.isNotBlank()){Text("Add to watchlist")}
+    (prefs.getStringSet("watchlist",emptySet())?:emptySet()).sorted().forEach { symbol -> Row(verticalAlignment=Alignment.CenterVertically){Text(symbol,Modifier.weight(1f));TextButton(onClick={val set=(prefs.getStringSet("watchlist",emptySet())?:emptySet()).toMutableSet();set.remove(symbol);prefs.edit().putStringSet("watchlist",set).apply();output=symbol+" removed."}){Text("Remove")}} }
+   }
+   "Marketing" -> {
+    Text("Create a campaign draft and share it yourself. No account is connected and nothing is auto-posted.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Product / campaign idea")},minLines=3)
+    Button(onClick={output=if(input.isBlank())"Enter an idea first." else "Campaign draft:\n"+input.trim()+"\n\nDiscover what makes it useful. Learn more today!"}){Text("Create draft")}
+    if(output.startsWith("Campaign draft")) TextButton(onClick={share(output)}.let { {} }) { Text("Share draft") }
+   }
+   "Documents" -> {
+    Text("Open a document with Android's system picker. KayAI does not upload it.",color=Color(0xFFADB0C0))
+    Button(onClick={launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},"System document picker opened.")}){Text("Browse documents")}
+   }
+   "Meri photos" -> {
+    Text("Choose images locally using Android's system picker.",color=Color(0xFFADB0C0))
+    Button(onClick={launch(Intent(Intent.ACTION_GET_CONTENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},"Photo picker opened.")}){Text("Choose photos")}
+   }
+   "Website / Coding" -> {
+    Text("Private local scratchpad. Nothing is uploaded.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Code / notes")},minLines=8)
+    Button(onClick={runCatching{context.openFileOutput("coding_scratchpad.txt",0).bufferedWriter().use{it.write(input)};output="Saved in app-private storage."}.onFailure{output=it.message?:"Save failed."}},enabled=input.isNotBlank()){Text("Save locally")}
+    TextButton(onClick={share(input)},enabled=input.isNotBlank()){Text("Share code")}
+   }
+   "Terminal" -> {
+    Text("Restricted helper terminal. Arbitrary shell execution is disabled.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Command: help, date, device, storage")},singleLine=true)
+    Button(onClick={output=when(input.trim().lowercase()){"help"->"Available: help, date, device, storage";"date"->LocalDateTime.now().toString();"device"->"Android SDK "+android.os.Build.VERSION.SDK_INT+" • "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL;"storage"->"App data: "+context.filesDir.absolutePath;else->"Command not allowed. Type help."}}){Text("Run safe command")}
+   }
+   "Games with Maya" -> {
+    Text("Quick tap game",color=Color(0xFFADB0C0));Text("Score: "+score,style=MaterialTheme.typography.displaySmall)
+    Button(onClick={score++}){Text("Tap!")};TextButton(onClick={score=0}){Text("Reset")}
+   }
+   "Browser" -> {
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Website URL")},singleLine=true)
+    Button(onClick={val url=if(input.startsWith("http://")||input.startsWith("https://"))input.trim() else "https://"+input.trim();launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)),"Browser opened.")},enabled=input.isNotBlank()){Text("Open website")}
+   }
+   "Accessibility" -> {
+    Text("Accessibility controls are managed by Android. KayAI does not enable an accessibility service automatically.",color=Color(0xFFADB0C0))
+    Button(onClick={launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),"Accessibility settings opened.")}){Text("Open Accessibility settings")}
+   }
+   "Maya ke rules" -> {
+    var rules by remember { mutableStateOf(prefs.getString("assistant_rules","Be helpful, honest, and protect my privacy.")?:"") }
+    OutlinedTextField(rules,{rules=it},Modifier.fillMaxWidth(),label={Text("Assistant rules")},minLines=5)
+    Button(onClick={prefs.edit().putString("assistant_rules",rules).apply();output="Rules saved locally. Gemini prompt integration is not enabled yet."}){Text("Save rules")}
+    Text("Saved rules are not yet injected into Gemini prompts.",color=Color(0xFFADB0C0))
+   }
+   "PC ⇄ Phone" -> {
+    Text("Send text or links through Android Share, including Nearby Share when available.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Text / link")},minLines=3)
+    Button(onClick={share(input)},enabled=input.isNotBlank()){Text("Share to another device")}
+   }
+   "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Prompts sent to Gemini are transmitted to Google for processing.",color=Color(0xFFADB0C0))
+   "About" -> Text("KayAI Android assistant\nPackage: com.kayai.assistant\nVersion: "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",color=Color(0xFFADB0C0))
+   "Upgrade" -> Text("KayAI is currently a free development build. No Play Billing or payment processing is configured; this page will not request payment.",color=Color(0xFFADB0C0))
+   "Notifications" -> {
+    Text("Manage KayAI notification permission and channels in Android settings.",color=Color(0xFFADB0C0))
+    Button(onClick={launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName),"Notification settings opened.")}){Text("Open notification settings")}
+   }
+   else -> Text("Select a menu item.",color=Color(0xFFADB0C0))
+  }
+  if(output.isNotBlank()) Text(output,color=Color(0xFF8DD9D0),style=MaterialTheme.typography.bodySmall)
+ }
+}
