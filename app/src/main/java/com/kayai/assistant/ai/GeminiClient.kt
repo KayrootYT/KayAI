@@ -7,7 +7,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 data class GeminiTurn(val role: String, val text: String)
 
@@ -24,8 +23,7 @@ class GeminiClient(
         require(history.isNotEmpty() && history.any { it.role == "user" && it.text.isNotBlank() }) {
             "Conversation cannot be empty"
         }
-        val encodedKey = URLEncoder.encode(apiKey, Charsets.UTF_8.name())
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$encodedKey"
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -33,6 +31,7 @@ class GeminiClient(
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
         try {
             val contents = org.json.JSONArray()
