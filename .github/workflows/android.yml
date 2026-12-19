@@ -89,9 +89,30 @@ jobs:
           Commit: ${COMMIT}
           Details: ${RUN_URL}"
 
-          curl --fail --silent --show-error \
+          RESPONSE_FILE="$(mktemp)"
+          trap 'rm -f "${RESPONSE_FILE}"' EXIT
+          HTTP_STATUS="$(curl --silent --show-error \
+            --output "${RESPONSE_FILE}" \
+            --write-out "%{http_code}" \
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${MESSAGE}" \
-            --data "disable_web_page_preview=true"
+            --data "disable_web_page_preview=true")"
+
+          echo "Telegram API HTTP status: ${HTTP_STATUS}"
+          python3 - "${RESPONSE_FILE}" <<'PY'
+          import json, pathlib, sys
+          try:
+              data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          except Exception:
+              print("Telegram API returned a non-JSON response.")
+              raise SystemExit(1)
+          if data.get("ok") is True:
+              result = data.get("result") or {}
+              print("Telegram accepted the notification. Message ID:", result.get("message_id", "not provided"))
+          else:
+              print("Telegram API error code:", data.get("error_code", "unknown"))
+              print("Telegram API description:", data.get("description", "No description returned"))
+              raise SystemExit(1)
+          PY
