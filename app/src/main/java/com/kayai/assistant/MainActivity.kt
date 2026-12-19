@@ -1,6 +1,12 @@
 package com.kayai.assistant
 
 import android.os.Bundle
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -539,6 +545,20 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
     var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var wakeEnabled by remember { mutableStateOf(context.getSharedPreferences("kayai_voice_state", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
+    var wakeStatus by remember { mutableStateOf<String?>(null) }
+    val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val audioGranted = grants[android.Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (audioGranted) {
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, com.kayai.assistant.voice.WakeWordService::class.java).setAction(com.kayai.assistant.voice.WakeWordService.ACTION_START))
+                wakeEnabled = true
+                context.getSharedPreferences("kayai_voice_state", android.content.Context.MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+                wakeStatus = "Wake-word service started. Keep its notification visible."
+            }.onFailure { wakeStatus = it.message ?: "Could not start voice service." }
+        } else wakeStatus = "Microphone permission is required. Enable it in Android Settings to use wake words."
+    }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -592,6 +612,43 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                         .onFailure { status = it.message ?: "Could not remove API key." }
                 }) { Text("Remove saved key") }
                 status?.let { Text(it, color = if (it.startsWith("Connection successful") || it.startsWith("API key encrypted")) Color(0xFF8DD9D0) else Color(0xFFFF9B9B), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        HorizontalDivider(color = Color(0xFF292C39))
+        Text("Voice assistant", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Mic, contentDescription = null, tint = Accent)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Hey Kay wake word", fontWeight = FontWeight.SemiBold)
+                        Text(if (wakeEnabled) "Listening service is enabled" else "Screen-off listening is disabled", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (wakeEnabled) "ON" else "OFF", color = if (wakeEnabled) Color(0xFF8DD9D0) else Muted)
+                }
+                Text("Say “Hey Kay”, “Hello Kay” or “Wake up Kay”. The microphone stays active while this visible service runs and may use extra battery. Speech recognition availability and offline language packs depend on your phone.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        val permissions = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
+                        if (Build.VERSION.SDK_INT >= 33) permissions.add(android.Manifest.permission.POST_NOTIFICATIONS)
+                        val missing = permissions.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+                        if (missing.isEmpty()) {
+                            runCatching {
+                                ContextCompat.startForegroundService(context, Intent(context, com.kayai.assistant.voice.WakeWordService::class.java).setAction(com.kayai.assistant.voice.WakeWordService.ACTION_START))
+                                wakeEnabled = true
+                                context.getSharedPreferences("kayai_voice_state", android.content.Context.MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+                                wakeStatus = "Wake-word service started."
+                            }.onFailure { wakeStatus = it.message ?: "Could not start voice service." }
+                        } else wakePermissionLauncher.launch(missing.toTypedArray())
+                    }, enabled = !wakeEnabled) { Text("Enable wake word") }
+                    OutlinedButton(onClick = {
+                        context.startService(Intent(context, com.kayai.assistant.voice.WakeWordService::class.java).setAction(com.kayai.assistant.voice.WakeWordService.ACTION_STOP))
+                        wakeEnabled = false
+                        context.getSharedPreferences("kayai_voice_state", android.content.Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                        wakeStatus = "Wake-word listening stopped."
+                    }, enabled = wakeEnabled) { Text("Stop") }
+                }
+                wakeStatus?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
             }
         }
         HorizontalDivider(color = Color(0xFF292C39))
