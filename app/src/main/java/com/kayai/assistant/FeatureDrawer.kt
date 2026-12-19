@@ -214,7 +214,7 @@ internal fun KayAiFeatureScreen(title:String) {
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Text / link")},minLines=3)
     Button(onClick={share(input)},enabled=input.isNotBlank()){Text("Share to another device")}
    }
-   "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Prompts sent to Gemini are transmitted to Google for processing.",color=Color(0xFFADB0C0))
+   "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Chat and AI tool prompts are sent to the AI provider selected in Settings for processing.\n• Markets requests go to CoinGecko; web searches open DuckDuckGo in your chosen browser.",color=Color(0xFFADB0C0))
    "About" -> {
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
     Text("KayAI Android assistant\nPackage: "+context.packageName+"\nVersion: "+(packageInfo.versionName ?: "unknown")+" ("+packageInfo.versionCode+")",color=Color(0xFFADB0C0))
