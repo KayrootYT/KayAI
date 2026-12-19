@@ -56,21 +56,21 @@ internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
  val context = LocalContext.current
  var query by remember { mutableStateOf("") }
  val battery = remember { runCatching { context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } }.getOrNull() }
- Surface(color=Color(0xFFE2ECFC), modifier=Modifier.fillMaxSize()) {
+ Surface(color=MaterialTheme.colorScheme.background, modifier=Modifier.fillMaxSize()) {
   Column(Modifier.fillMaxSize().padding(horizontal=12.dp, vertical=14.dp)) {
    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
-    Surface(color=Color(0xFF142B52), shape=RoundedCornerShape(12.dp), modifier=Modifier.size(44.dp)) {
-     Icon(Icons.Outlined.AutoAwesome,"KayAI",tint=Color(0xFFB9D9FF),modifier=Modifier.padding(10.dp))
+    Surface(color=MaterialTheme.colorScheme.primary, shape=RoundedCornerShape(12.dp), modifier=Modifier.size(44.dp)) {
+     Icon(Icons.Outlined.AutoAwesome,"KayAI",tint=MaterialTheme.colorScheme.onPrimary,modifier=Modifier.padding(10.dp))
     }
     Column(Modifier.padding(start=12.dp)) {
-     Text("KayAI",color=Color(0xFF172344),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-     Text("Your personal AI assistant",color=Color(0xFF536487),style=MaterialTheme.typography.bodySmall)
+     Text("KayAI",color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+     Text("Your personal AI assistant",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
     }
     Spacer(Modifier.weight(1f))
-    Surface(color=Color(0xFFF7FAFF),shape=CircleShape) {
+    Surface(color=MaterialTheme.colorScheme.surface,shape=CircleShape) {
      Row(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
       Icon(Icons.Outlined.Bolt,null,tint=Color(0xFFE49B24))
-      Text(battery?.let { " " + it + "%" } ?: " Energy",color=Color(0xFF172344),fontWeight=FontWeight.SemiBold)
+      Text(battery?.let { " " + it + "%" } ?: " Energy",color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold)
      }
     }
    }
@@ -81,17 +81,17 @@ internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
     listOf("HOME","KAAM-KAAJ","SYSTEM","AUR").forEach { section ->
      val entries=filtered.filter { it.section==section }
      if(entries.isNotEmpty()) {
-      item { Text(section,Modifier.padding(start=12.dp,top=12.dp,bottom=3.dp),color=Color(0xFF536487),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold) }
+      item { Text(section,Modifier.padding(start=12.dp,top=12.dp,bottom=3.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold) }
       items(entries) { entry ->
        NavigationDrawerItem(
         label={Text(entry.title,fontWeight=FontWeight.SemiBold)},selected=false,onClick={onSelect(entry.title)},
         icon={Icon(entry.icon,null)},shape=RoundedCornerShape(18.dp),
-        colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color(0xFFF7FAFF),unselectedIconColor=Color(0xFF2868AE),unselectedTextColor=Color(0xFF172344))
+        colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=MaterialTheme.colorScheme.surface,unselectedIconColor=MaterialTheme.colorScheme.primary,unselectedTextColor=MaterialTheme.colorScheme.onSurface)
        )
       }
      }
     }
-    item { Text("KayAI • Android",Modifier.padding(12.dp),color=Color(0xFF536487),style=MaterialTheme.typography.labelSmall) }
+    item { Text("KayAI • Android",Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall) }
    }
   }
  }
@@ -120,13 +120,13 @@ internal fun KayAiFeatureScreen(title:String) {
   val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,text) }
   launch(Intent.createChooser(send,"Share with"),"Android share sheet opened.")
  }
- Column(Modifier.fillMaxSize().background(Color(0xFF090A10)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+ Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
   when(title) {
    "Reminders" -> {
-    Text("Create local reminders. KayAI schedules an Android alarm and displays a notification; reminders stay on this device.",color=Color(0xFFADB0C0))
+    Text("Create local reminders. KayAI schedules an Android alarm and displays a notification; reminders stay on this device.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it.take(120)},Modifier.fillMaxWidth(),label={Text("Reminder title")},singleLine=true)
-    Text("Scheduled: "+dateFormat.format(java.util.Date(reminderAt)),color=Color(0xFFADB0C0))
+    Text("Scheduled: "+dateFormat.format(java.util.Date(reminderAt)),color=MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
      OutlinedButton(onClick={
       val c=Calendar.getInstance().apply { timeInMillis=reminderAt }
@@ -152,19 +152,19 @@ internal fun KayAiFeatureScreen(title:String) {
        .onFailure { output=it.message ?: "Could not schedule reminder." }
      } else output=if(input.isBlank()) "Enter a reminder title." else "Choose a future date and time."
     },enabled=input.isNotBlank() && reminderAt>System.currentTimeMillis()){Text("Save reminder")}
-    if(reminderItems.isEmpty()) Text("No upcoming reminders.",color=Color(0xFFADB0C0))
+    if(reminderItems.isEmpty()) Text("No upcoming reminders.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     reminderItems.sortedBy{it.triggerAt}.forEach { reminder ->
-     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171925)),shape=RoundedCornerShape(16.dp)) {
+     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant),shape=RoundedCornerShape(16.dp)) {
       Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-       Column(Modifier.weight(1f)) { Text(reminder.title,fontWeight=FontWeight.SemiBold);Text(dateFormat.format(java.util.Date(reminder.triggerAt)),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall) }
+       Column(Modifier.weight(1f)) { Text(reminder.title,fontWeight=FontWeight.SemiBold);Text(dateFormat.format(java.util.Date(reminder.triggerAt)),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall) }
        TextButton(onClick={ReminderScheduler.cancel(context,reminder.id);reminderItems=ReminderScheduler.all(context);output="Reminder cancelled."}){Text("Cancel")}
       }
      }
     }
    }
    "Markets" -> {
-    Text("Live cryptocurrency prices from CoinGecko. INR and USD quotes; public API rate limits apply. Stocks are not supported in this view.",color=Color(0xFFADB0C0))
-    Text("Supported: "+MarketDataClient.supportedSymbols().joinToString(", "),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall)
+    Text("Live cryptocurrency prices from CoinGecko. INR and USD quotes; public API rate limits apply. Stocks are not supported in this view.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Supported: "+MarketDataClient.supportedSymbols().joinToString(", "),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
     OutlinedTextField(input,{input=it.uppercase().filter { ch -> ch.isLetter() }.take(8)},Modifier.fillMaxWidth(),label={Text("Crypto symbol (BTC, ETH, SOL…)")},singleLine=true)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
      Button(onClick={
@@ -191,20 +191,20 @@ internal fun KayAiFeatureScreen(title:String) {
      }
     }
     marketQuotes.forEach { quote ->
-     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171925)),shape=RoundedCornerShape(16.dp)) {
+     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant),shape=RoundedCornerShape(16.dp)) {
       Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
        Row(verticalAlignment=Alignment.CenterVertically) {
         Text("${quote.name} (${quote.symbol})",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-        Text(quote.change24h?.let { String.format(Locale.US,"%+.2f%%",it) } ?: "—",color=if((quote.change24h ?: 0.0)>=0) Color(0xFF8DD9D0) else Color(0xFFFF9B9B))
+        Text(quote.change24h?.let { String.format(Locale.US,"%+.2f%%",it) } ?: "—",color=if((quote.change24h ?: 0.0)>=0) MaterialTheme.colorScheme.secondary else Color(0xFFFF9B9B))
        }
        Text("₹"+String.format(Locale.US,"%,.2f",quote.inr),style=MaterialTheme.typography.titleLarge)
-       Text("$"+String.format(Locale.US,"%,.2f",quote.usd),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall)
+       Text("$"+String.format(Locale.US,"%,.2f",quote.usd),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
       }
      }
     }
    }
    "Marketing" -> {
-    Text("Generate campaign copy using your selected AI provider. Nothing is posted automatically; review before sharing.",color=Color(0xFFADB0C0))
+    Text("Generate campaign copy using your selected AI provider. Nothing is posted automatically; review before sharing.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Product, audience, facts and campaign goal")},minLines=4)
     Button(onClick={
      scope.launch {
@@ -220,30 +220,30 @@ internal fun KayAiFeatureScreen(title:String) {
     if(output.isNotBlank()&&!actionLoading) TextButton(onClick={share(output)}) { Text("Share draft") }
    }
    "Documents" -> {
-    Text("Open a document with Android's system picker. KayAI does not upload it.",color=Color(0xFFADB0C0))
+    Text("Open a document with Android's system picker. KayAI does not upload it.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick={launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},"System document picker opened.")}){Text("Browse documents")}
    }
    "Meri photos" -> {
-    Text("Choose images locally using Android's system picker.",color=Color(0xFFADB0C0))
+    Text("Choose images locally using Android's system picker.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick={launch(Intent(Intent.ACTION_GET_CONTENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},"Photo picker opened.")}){Text("Choose photos")}
    }
    "Website / Coding" -> {
-    Text("Private local scratchpad. Nothing is uploaded.",color=Color(0xFFADB0C0))
+    Text("Private local scratchpad. Nothing is uploaded.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Code / notes")},minLines=8)
     Button(onClick={runCatching{context.openFileOutput("coding_scratchpad.txt",0).bufferedWriter().use{it.write(input)};output="Saved in app-private storage."}.onFailure{output=it.message?:"Save failed."}},enabled=input.isNotBlank()){Text("Save locally")}
     TextButton(onClick={share(input)},enabled=input.isNotBlank()){Text("Share code")}
    }
    "Terminal" -> {
-    Text("Restricted helper terminal. Arbitrary shell execution is disabled.",color=Color(0xFFADB0C0))
+    Text("Restricted helper terminal. Arbitrary shell execution is disabled.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Command: help, date, device, storage")},singleLine=true)
     Button(onClick={output=when(input.trim().lowercase()){"help"->"Available: help, date, device, storage";"date"->LocalDateTime.now().toString();"device"->"Android SDK "+android.os.Build.VERSION.SDK_INT+" • "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL;"storage"->"App data: "+context.filesDir.absolutePath;else->"Command not allowed. Type help."}}){Text("Run safe command")}
    }
    "Games with Maya" -> {
-    Text("Quick tap game",color=Color(0xFFADB0C0));Text("Score: "+score,style=MaterialTheme.typography.displaySmall)
+    Text("Quick tap game",color=MaterialTheme.colorScheme.onSurfaceVariant);Text("Score: "+score,style=MaterialTheme.typography.displaySmall)
     Button(onClick={score++}){Text("Tap!")};TextButton(onClick={score=0}){Text("Reset")}
    }
    "Browser" -> {
-    Text("Open a website directly or search the web with DuckDuckGo in your installed browser.",color=Color(0xFFADB0C0))
+    Text("Open a website directly or search the web with DuckDuckGo in your installed browser.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Website URL or search query")},singleLine=true)
     Button(onClick={
      val value=input.trim()
@@ -254,32 +254,32 @@ internal fun KayAiFeatureScreen(title:String) {
     },enabled=input.isNotBlank()){Text("Open / Search")}
    }
    "Accessibility" -> {
-    Text("Accessibility controls are managed by Android. KayAI does not enable an accessibility service automatically.",color=Color(0xFFADB0C0))
+    Text("Accessibility controls are managed by Android. KayAI does not enable an accessibility service automatically.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick={launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),"Accessibility settings opened.")}){Text("Open Accessibility settings")}
    }
    "Maya ke rules" -> {
     var rules by remember { mutableStateOf(prefs.getString("assistant_rules","Be helpful, honest, and protect my privacy.")?:"") }
     OutlinedTextField(rules,{rules=it},Modifier.fillMaxWidth(),label={Text("Assistant rules")},minLines=5)
     Button(onClick={prefs.edit().putString("assistant_rules",rules).apply();output="Rules saved locally and will be included in future AI requests."}){Text("Save rules")}
-    Text("Saved rules and your manually added memories are included as context in AI requests. Review or delete memories any time.",color=Color(0xFFADB0C0))
+    Text("Saved rules and your manually added memories are included as context in AI requests. Review or delete memories any time.",color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    "PC ⇄ Phone" -> {
-    Text("Send text or links through Android Share, including Nearby Share when available.",color=Color(0xFFADB0C0))
+    Text("Send text or links through Android Share, including Nearby Share when available.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Text / link")},minLines=3)
     Button(onClick={share(input)},enabled=input.isNotBlank()){Text("Share to another device")}
    }
-   "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Chat and AI tool prompts are sent to the AI provider selected in Settings for processing.\n• Markets requests go to CoinGecko; web searches open DuckDuckGo in your chosen browser.",color=Color(0xFFADB0C0))
+   "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Chat and AI tool prompts are sent to the AI provider selected in Settings for processing.\n• Markets requests go to CoinGecko; web searches open DuckDuckGo in your chosen browser.",color=MaterialTheme.colorScheme.onSurfaceVariant)
    "About" -> {
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
-    Text("KayAI Android assistant\nPackage: "+context.packageName+"\nVersion: "+(packageInfo.versionName ?: "unknown")+" ("+packageInfo.versionCode+")",color=Color(0xFFADB0C0))
+    Text("KayAI Android assistant\nPackage: "+context.packageName+"\nVersion: "+(packageInfo.versionName ?: "unknown")+" ("+packageInfo.versionCode+")",color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
-   "Upgrade" -> Text("KayAI is currently a free development build. No Play Billing or payment processing is configured; this page will not request payment.",color=Color(0xFFADB0C0))
+   "Upgrade" -> Text("KayAI is currently a free development build. No Play Billing or payment processing is configured; this page will not request payment.",color=MaterialTheme.colorScheme.onSurfaceVariant)
    "Notifications" -> {
-    Text("Manage KayAI notification permission and channels in Android settings.",color=Color(0xFFADB0C0))
+    Text("Manage KayAI notification permission and channels in Android settings.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick={launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName),"Notification settings opened.")}){Text("Open notification settings")}
    }
-   else -> Text("Select a menu item.",color=Color(0xFFADB0C0))
+   else -> Text("Select a menu item.",color=MaterialTheme.colorScheme.onSurfaceVariant)
   }
-  if(output.isNotBlank()) Text(output,color=Color(0xFF8DD9D0),style=MaterialTheme.typography.bodySmall)
+  if(output.isNotBlank()) Text(output,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.bodySmall)
  }
 }
