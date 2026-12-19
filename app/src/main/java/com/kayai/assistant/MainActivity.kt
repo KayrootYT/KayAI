@@ -85,8 +85,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kayai.assistant.ai.AiProvider
 import com.kayai.assistant.ai.GeminiClient
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.ai.ProviderApiClient
 import com.kayai.assistant.data.ChatStore
 import com.kayai.assistant.data.MemoryStore
 import com.kayai.assistant.data.StoredMessage
@@ -130,7 +132,11 @@ private fun KayAiApp() {
     val secrets = remember { SecureSecretStore(context) }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var featureDestination by remember { mutableStateOf<String?>(null) }
-    var providerConfigured by remember { mutableStateOf(secrets.contains("gemini.api_key")) }
+    val savedProviderId = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE).getString("provider_id", "gemini") ?: "gemini"
+    val initialProvider = AiProvider.fromId(savedProviderId)
+    var providerConfigured by remember {
+        mutableStateOf(secrets.contains(if (initialProvider == AiProvider.GEMINI) "gemini.api_key" else "provider.${initialProvider.id}.api_key"))
+    }
     val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val navigationScope = rememberCoroutineScope()
 
@@ -455,12 +461,19 @@ private fun ChatScreen(secrets: SecureSecretStore) {
                             activeJob = scope.launch {
                                 busy = true
                                 try {
-                                    val key = secrets.get("gemini.api_key")
-                                        ?: throw IllegalStateException("Gemini API key missing. Open Settings to add it.")
+                                    val prefs = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+                                    val provider = AiProvider.fromId(prefs.getString("provider_id", "gemini"))
+                                    val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
+                                    val key = secrets.get(secretName)
+                                        ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
                                     val history = messages.takeLast(20).map { message ->
                                         GeminiTurn(if (message.fromUser) "user" else "model", message.text)
                                     }
-                                    val answer = GeminiClient(key).generate(history)
+                                    val answer = if (provider == AiProvider.GEMINI) {
+                                        GeminiClient(key).generate(history)
+                                    } else {
+                                        ProviderApiClient(provider, key).generate(history)
+                                    }
                                     val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                                     messages.add(reply)
                                     store.append(StoredMessage(reply.id, reply.text, false, reply.id))
@@ -543,7 +556,19 @@ private fun MemoryScreen(store: MemoryStore) {
 private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
     var key by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(secrets.contains("gemini.api_key")) }
+    var providerId by remember {
+        mutableStateOf(context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+            .getString("provider_id", "gemini") ?: "gemini")
+    }
+    val provider = AiProvider.fromId(providerId)
+    val providerIdValid = provider.id == providerId
+    val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
+    var saved by remember { mutableStateOf(secrets.contains(secretName)) }
+    LaunchedEffect(providerId) {
+        saved = secrets.contains(secretName)
+        key = ""
+        status = null
+    }
     var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -566,28 +591,52 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text("AI provider", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Choose provider", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = providerId,
+                    onValueChange = { providerId = it.trim().lowercase().take(24) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Provider ID") },
+                    supportingText = { Text("gemini, openai, openrouter, deepseek, groq, together, mistral, xai, nvidia, deepinfra") },
+                    singleLine = true
+                )
+                Text("Selected: ${provider.title} • default model: ${provider.defaultModel}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = {
+                    context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+                        .edit().putString("provider_id", provider.id).apply()
+                    providerId = provider.id
+                    onProviderChanged(secrets.contains(secretName))
+                    status = "Provider selection saved. API key remains encrypted on this device."
+                }, enabled = providerIdValid && !working) { Text("Use this provider") }
+                if (!providerIdValid) Text("Unknown provider ID. Choose one from the supported list.", color = Color(0xFFFF9B9B))
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Key, contentDescription = null, tint = Accent)
-                    Text(" Gemini 3.5 Flash-Lite", fontWeight = FontWeight.SemiBold)
+                    Text(" ${provider.title} • ${provider.defaultModel}", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(if (saved) "Saved" else "Not set", color = if (saved) Color(0xFF8DD9D0) else Muted)
                 }
-                Text("Create a key in Google AI Studio. KayAI stores it encrypted with Android Keystore and does not include it in chat backups.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://aistudio.google.com/app/apikey"))
-                    runCatching { context.startActivity(intent) }
-                        .onFailure { status = "Unable to open Google AI Studio: ${it.message}" }
-                }) { Text("Google AI Studio: aistudio.google.com/app/apikey") }
+                Text("Add your own API key. It is encrypted with Android Keystore and stored only on this device; provider usage may incur charges under your account.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (provider == AiProvider.GEMINI) {
+                    OutlinedButton(onClick = {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://aistudio.google.com/app/apikey"))
+                        runCatching { context.startActivity(intent) }
+                            .onFailure { status = "Unable to open Google AI Studio: ${it.message}" }
+                    }) { Text("Open Google AI Studio") }
+                }
                 OutlinedTextField(
                     value = key, onValueChange = { key = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gemini API key") }, singleLine = true,
+                    label = { Text("${provider.title} API key") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
-                        runCatching { secrets.put("gemini.api_key", key.trim()) }
+                        runCatching { secrets.put(secretName, key.trim()) }
                             .onSuccess { saved = true; onProviderChanged(true); key = ""; status = "API key encrypted and saved on this device." }
                             .onFailure { status = it.message ?: "Could not save API key." }
                     }, enabled = key.isNotBlank() && !working) { Text("Save securely") }
@@ -596,9 +645,13 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                             working = true
                             status = null
                             try {
-                                val candidate = key.trim().ifBlank { secrets.get("gemini.api_key").orEmpty() }
+                                val candidate = key.trim().ifBlank { secrets.get(secretName).orEmpty() }
                                 if (candidate.isBlank()) error("Enter or save an API key first.")
-                                val result = GeminiClient(candidate).test()
+                                val result = if (provider == AiProvider.GEMINI) {
+                                    GeminiClient(candidate).test()
+                                } else {
+                                    ProviderApiClient(provider, candidate).test()
+                                }
                                 status = "Connection successful: $result"
                             } catch (failure: Exception) {
                                 status = failure.message ?: "Connection test failed."
@@ -609,7 +662,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                     }
                 }
                 if (saved) TextButton(onClick = {
-                    runCatching { secrets.remove("gemini.api_key") }
+                    runCatching { secrets.remove(secretName) }
                         .onSuccess { saved = false; onProviderChanged(false); status = "Saved API key removed from this device." }
                         .onFailure { status = it.message ?: "Could not remove API key." }
                 }) { Text("Remove saved key") }
@@ -655,6 +708,6 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         }
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to Gemini only after a wake phrase.", color = Muted)
+        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to the selected AI provider only after a wake phrase.", color = Muted)
     }
 }
