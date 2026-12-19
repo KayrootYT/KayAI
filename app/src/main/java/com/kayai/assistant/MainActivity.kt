@@ -121,8 +121,26 @@ private fun KayAiApp() {
     val context = LocalContext.current
     val secrets = remember { SecureSecretStore(context) }
     var destination by remember { mutableStateOf(Destination.HOME) }
+    var featureDestination by remember { mutableStateOf<String?>(null) }
     var providerConfigured by remember { mutableStateOf(secrets.contains("gemini.api_key")) }
+    val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val navigationScope = rememberCoroutineScope()
 
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            androidx.compose.material3.ModalDrawerSheet {
+                KayAiFeatureDrawer { selected ->
+                    navigationScope.launch { drawerState.close() }
+                    when (selected) {
+                        "Home", "Maya Home" -> { featureDestination = null; destination = Destination.HOME }
+                        "Settings" -> { featureDestination = null; destination = Destination.SETTINGS }
+                        else -> featureDestination = selected
+                    }
+                }
+            }
+        }
+    ) {
     Scaffold(
         containerColor = Ink,
         bottomBar = {
@@ -136,7 +154,7 @@ private fun KayAiApp() {
                     }
                     NavigationBarItem(
                         selected = destination == item,
-                        onClick = { destination = item },
+                        onClick = { featureDestination = null; destination = item },
                         icon = { Icon(icon, contentDescription = item.label) },
                         label = { Text(item.label) }
                     )
@@ -145,8 +163,11 @@ private fun KayAiApp() {
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AppHeader(providerConfigured, destination == Destination.HOME, onMenuClick = { destination = Destination.SETTINGS })
-            when (destination) {
+            AppHeader(providerConfigured, destination == Destination.HOME && featureDestination == null,
+                onMenuClick = { navigationScope.launch { drawerState.open() } })
+            if (featureDestination != null) {
+                KayAiFeatureScreen(featureDestination!!)
+            } else when (destination) {
                 Destination.HOME -> HomeScreen(
                     providerConfigured = providerConfigured,
                     openChat = { destination = Destination.CHAT },
@@ -161,6 +182,7 @@ private fun KayAiApp() {
                 )
             }
         }
+    }
     }
 }
 
