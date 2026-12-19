@@ -59,14 +59,14 @@ class MemoryStore(context: Context) {
         require(clean.isNotBlank()) { "Memory cannot be empty" }
         val items = (all().filterNot { it.equals(clean, true) } + clean).takeLast(200)
         val array = JSONArray()
-        items.forEach(array::put)
+        items.forEach { item -> array.put(item) }
         check(prefs.edit().putString("items", array.toString()).commit())
     }
 
     @Synchronized
     fun remove(value: String) {
         val array = JSONArray()
-        all().filterNot { it == value }.forEach(array::put)
+        all().filterNot { it == value }.forEach { item -> array.put(item) }
         check(prefs.edit().putString("items", array.toString()).commit())
     }
 
