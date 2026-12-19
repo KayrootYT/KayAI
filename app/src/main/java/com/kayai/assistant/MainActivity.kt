@@ -109,7 +109,7 @@ private const val THEME_KEY = "mode"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { KayAiTheme { KayAiApp() } }
+        setContent { KayAiApp() }
     }
 }
 
