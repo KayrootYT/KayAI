@@ -35,6 +35,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     private var wakeLock: PowerManager.WakeLock? = null
     private var awaitingCommand = false
     private var restarting = false
+    private var isSpeaking = false
+    private var pausedForResponse = false
     private val stopped = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -64,7 +66,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
 
     private fun startRecognition() {
-        if (stopped.get() || restarting) return
+        if (stopped.get() || restarting || isSpeaking || pausedForResponse) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak("Speech recognition is not available on this phone.")
             stopSelf()
@@ -105,6 +107,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
 
     private fun answer(prompt: String) {
+        pausedForResponse = true
+        recognizer?.cancel()
         scope.launch {
             try {
                 val key = SecureSecretStore(this@WakeWordService).get("gemini.api_key")
@@ -126,7 +130,9 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
 
     private fun speak(message: String) {
-        if (!ttsReady || message.isBlank()) return
+        if (!ttsReady || message.isBlank()) { pausedForResponse = false; scheduleRestart(); return }
+        isSpeaking = true
+        recognizer?.cancel()
         tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
@@ -152,7 +158,27 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) tts?.language = Locale("en", "IN")
+        if (ttsReady) {
+            tts?.language = Locale("en", "IN")
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    android.os.Handler(mainLooper).post {
+                        isSpeaking = false
+                        pausedForResponse = false
+                        scheduleRestart()
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    android.os.Handler(mainLooper).post {
+                        isSpeaking = false
+                        pausedForResponse = false
+                        scheduleRestart()
+                    }
+                }
+            })
+        }
     }
 
     private fun notification(): Notification {
@@ -183,6 +209,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
 
     override fun onDestroy() {
         stopped.set(true)
+        getSharedPreferences("kayai_voice_state", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
         recognizer?.cancel()
         recognizer?.destroy()
         recognizer = null
