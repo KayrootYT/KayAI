@@ -102,13 +102,6 @@ import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import java.util.Locale
 
-private val HomeBg = Color(0xFFE2ECFC)
-private val HomeInk = Color(0xFF172344)
-private val HomeMuted = Color(0xFF536487)
-private val Glass = Color(0xFFF7FAFF)
-private val Ink = Color(0xFF090A10)
-private val Panel = Color(0xFF171925)
-private val Muted = Color(0xFFADB0C0)
 private val Accent = Color(0xFFB8A6FF)
 private const val THEME_PREFS = "kayai_appearance"
 private const val THEME_KEY = "mode"
@@ -332,9 +325,9 @@ private fun HomeScreen(
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Good day,", color = HomeMuted, style = MaterialTheme.typography.titleLarge,
+                Text("Good day,", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold)
-                Text("dost", color = HomeInk, style = MaterialTheme.typography.displaySmall,
+                Text("dost", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.ExtraBold)
             }
             Surface(
@@ -345,8 +338,8 @@ private fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Bolt, null, tint = Color(0xFFE49B24))
                     Column(Modifier.padding(start = 8.dp)) {
-                        Text("AI", color = HomeInk, fontWeight = FontWeight.Bold)
-                        Text(if (providerConfigured) "Key saved" else "Setup", color = HomeMuted)
+                        Text("AI", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(if (providerConfigured) "Key saved" else "Setup", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -377,10 +370,10 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, "Attachment", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("  KayAI se kuch bhi poochho…", Modifier.weight(1f).clickable { openChat() },
-                    color = HomeMuted, style = MaterialTheme.typography.bodyLarge)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                 Surface(
                     modifier = Modifier.size(44.dp).clickable { openChat() },
-                    shape = CircleShape, color = Glass
+                    shape = CircleShape, color = MaterialTheme.colorScheme.surface
                 ) {
                     Icon(Icons.Outlined.Send, "Open chat", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(12.dp))
                 }
@@ -439,11 +432,11 @@ private fun HomeQuickAction(
 ) {
     Surface(
         modifier = modifier.height(62.dp).shadow(10.dp, RoundedCornerShape(24.dp)).clickable { onClick() },
-        shape = RoundedCornerShape(24.dp), color = Glass
+        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Icon(icon, null, tint = Color(0xFF2868AE), modifier = Modifier.size(20.dp))
-            Text("  $title", color = HomeInk, fontWeight = FontWeight.SemiBold)
+            Text("  $title", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -452,13 +445,13 @@ private fun HomeQuickAction(
 private fun HomeInfoTile(title: String, value: String, detail: String, modifier: Modifier) {
     Surface(
         modifier = modifier.height(124.dp).shadow(8.dp, RoundedCornerShape(25.dp)),
-        shape = RoundedCornerShape(25.dp), color = Glass
+        shape = RoundedCornerShape(25.dp), color = MaterialTheme.colorScheme.surface
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = HomeMuted, style = MaterialTheme.typography.labelMedium)
-            Text(value, color = HomeInk, style = MaterialTheme.typography.titleLarge,
+            Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(detail, color = HomeMuted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 2)
         }
     }
 }
@@ -503,13 +496,13 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (messages.isEmpty()) item {
                 Text("Your conversation will appear here. Messages are saved locally on this device.",
-                    color = Muted, modifier = Modifier.padding(vertical = 24.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
             }
             items(messages, key = { it.id }) { message -> MessageBubble(message) }
             if (busy) item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("KayAI is thinking…", color = Muted)
+                    Text("KayAI is thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -618,7 +611,7 @@ private fun MemoryScreen(store: MemoryStore) {
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your memories", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text("These notes stay on this device. Add only information you want KayAI to retain. You can remove any item or clear all.", color = Muted)
+        Text("These notes stay on this device. Add only information you want KayAI to retain. You can remove any item or clear all.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Add a memory") }, maxLines = 3)
             Button(onClick = {
@@ -626,7 +619,7 @@ private fun MemoryScreen(store: MemoryStore) {
             }, enabled = draft.isNotBlank(), modifier = Modifier.padding(start = 6.dp)) { Text("Add") }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${memories.size} saved", color = Muted)
+            Text("${memories.size} saved", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { confirmClear = true }, enabled = memories.isNotEmpty()) { Text("Clear all") }
         }
@@ -712,7 +705,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
             }
         }
         Text("AI provider", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose provider", fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
@@ -723,7 +716,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                     supportingText = { Text("gemini, openai, openrouter, deepseek, groq, together, mistral, xai, nvidia, deepinfra") },
                     singleLine = true
                 )
-                Text("Selected: ${provider.title} • default model: ${provider.defaultModel}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Selected: ${provider.title} • default model: ${provider.defaultModel}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
                         .edit().putString("provider_id", provider.id).apply()
@@ -734,15 +727,15 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                 if (!providerIdValid) Text("Unknown provider ID. Choose one from the supported list.", color = Color(0xFFFF9B9B))
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Key, contentDescription = null, tint = Accent)
                     Text(" ${provider.title} • ${provider.defaultModel}", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text(if (saved) "Saved" else "Not set", color = if (saved) Color(0xFF8DD9D0) else Muted)
+                    Text(if (saved) "Saved" else "Not set", color = if (saved) Color(0xFF8DD9D0) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Add your own API key. It is encrypted with Android Keystore and stored only on this device; provider usage may incur charges under your account.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Add your own API key. It is encrypted with Android Keystore and stored only on this device; provider usage may incur charges under your account.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (provider == AiProvider.GEMINI) {
                     OutlinedButton(onClick = {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -793,17 +786,17 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         }
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Voice assistant", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Mic, contentDescription = null, tint = Accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("Hey Kay wake word", fontWeight = FontWeight.SemiBold)
-                        Text(if (wakeEnabled) "Listening service is enabled" else "Screen-off listening is disabled", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(if (wakeEnabled) "Listening service is enabled" else "Screen-off listening is disabled", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(if (wakeEnabled) "ON" else "OFF", color = if (wakeEnabled) Color(0xFF8DD9D0) else Muted)
+                    Text(if (wakeEnabled) "ON" else "OFF", color = if (wakeEnabled) Color(0xFF8DD9D0) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Say “Hey Kay”, “Hello Kay” or “Wake up Kay”. The microphone stays active while this visible service runs and may use extra battery. Speech recognition availability and offline language packs depend on your phone.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Say “Hey Kay”, “Hello Kay” or “Wake up Kay”. The microphone stays active while this visible service runs and may use extra battery. Speech recognition availability and offline language packs depend on your phone.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val permissions = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
@@ -825,11 +818,11 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                         wakeStatus = "Wake-word listening stopped."
                     }, enabled = wakeEnabled) { Text("Stop") }
                 }
-                wakeStatus?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                wakeStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             }
         }
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to the selected AI provider only after a wake phrase.", color = Muted)
+        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to the selected AI provider only after a wake phrase.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
