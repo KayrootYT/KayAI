@@ -143,6 +143,8 @@ private fun KayAiApp() {
     var themeMode by remember { mutableStateOf(context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).getString(THEME_KEY, "dark") ?: "dark") }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
     var voiceError by remember { mutableStateOf<String?>(null) }
+    var destination by remember { mutableStateOf(Destination.HOME) }
+    var featureDestination by remember { mutableStateOf<String?>(null) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
         if (result.resultCode == android.app.Activity.RESULT_OK && spoken.isNotBlank()) { pendingVoicePrompt = spoken; destination = Destination.CHAT; featureDestination = null }
@@ -160,8 +162,6 @@ private fun KayAiApp() {
             runCatching { speechLauncher.launch(intent) }.onFailure { voiceError = it.message ?: "Speech recognition is unavailable on this device." }
         } else voiceError = "Microphone permission is required for voice input."
     }
-    var destination by remember { mutableStateOf(Destination.HOME) }
-    var featureDestination by remember { mutableStateOf<String?>(null) }
     val savedProviderId = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE).getString("provider_id", "gemini") ?: "gemini"
     val initialProvider = AiProvider.fromId(savedProviderId)
     var providerConfigured by remember {
