@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kayai.assistant.ai.GeminiClient
+import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.data.ChatStore
 import com.kayai.assistant.data.MemoryStore
 import com.kayai.assistant.data.StoredMessage
@@ -262,7 +263,10 @@ private fun ChatScreen(secrets: SecureSecretStore) {
                                 try {
                                     val key = secrets.get("gemini.api_key")
                                         ?: throw IllegalStateException("Gemini API key missing. Open Settings to add it.")
-                                    val answer = GeminiClient(key).generate(prompt)
+                                    val history = messages.takeLast(20).map { message ->
+                                        GeminiTurn(if (message.fromUser) "user" else "model", message.text)
+                                    }
+                                    val answer = GeminiClient(key).generate(history)
                                     val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                                     messages.add(reply)
                                     store.append(StoredMessage(reply.id, reply.text, false, reply.id))
