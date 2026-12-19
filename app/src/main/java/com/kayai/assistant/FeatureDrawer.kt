@@ -154,7 +154,7 @@ internal fun KayAiFeatureScreen(title:String) {
     Button(onClick={share(input)},enabled=input.isNotBlank()){Text("Share to another device")}
    }
    "Privacy Policy" -> Text("• API key encrypted with Android Keystore.\n• Chat and memory stored locally encrypted.\n• Files open only after your selection.\n• No background microphone, contacts, SMS, or accessibility collection.\n• Prompts sent to Gemini are transmitted to Google for processing.",color=Color(0xFFADB0C0))
-   "About" -> val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }; Text("KayAI Android assistant\nPackage: "+context.packageName+"\nVersion: "+(packageInfo.versionName ?: "unknown")+" ("+packageInfo.longVersionCode+")",color=Color(0xFFADB0C0))
+   "About" -> {\n    val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }\n    Text("KayAI Android assistant\\nPackage: "+context.packageName+"\\nVersion: "+(packageInfo.versionName ?: "unknown")+" ("+packageInfo.longVersionCode+")",color=Color(0xFFADB0C0))\n   }
    "Upgrade" -> Text("KayAI is currently a free development build. No Play Billing or payment processing is configured; this page will not request payment.",color=Color(0xFFADB0C0))
    "Notifications" -> {
     Text("Manage KayAI notification permission and channels in Android settings.",color=Color(0xFFADB0C0))
