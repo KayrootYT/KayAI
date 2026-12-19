@@ -145,8 +145,8 @@ internal fun KayAiFeatureScreen(title:String) {
    "Maya ke rules" -> {
     var rules by remember { mutableStateOf(prefs.getString("assistant_rules","Be helpful, honest, and protect my privacy.")?:"") }
     OutlinedTextField(rules,{rules=it},Modifier.fillMaxWidth(),label={Text("Assistant rules")},minLines=5)
-    Button(onClick={prefs.edit().putString("assistant_rules",rules).apply();output="Rules saved locally. Gemini prompt integration is not enabled yet."}){Text("Save rules")}
-    Text("Saved rules are not yet injected into Gemini prompts.",color=Color(0xFFADB0C0))
+    Button(onClick={prefs.edit().putString("assistant_rules",rules).apply();output="Rules saved locally and will be included in future AI requests."}){Text("Save rules")}
+    Text("Saved rules and your manually added memories are included as context in AI requests. Review or delete memories any time.",color=Color(0xFFADB0C0))
    }
    "PC ⇄ Phone" -> {
     Text("Send text or links through Android Share, including Nearby Share when available.",color=Color(0xFFADB0C0))
