@@ -99,6 +99,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import java.util.Locale
 
 private val HomeBg = Color(0xFFE2ECFC)
@@ -147,6 +148,7 @@ private fun KayAiApp() {
         if (result.resultCode == android.app.Activity.RESULT_OK && spoken.isNotBlank()) { pendingVoicePrompt = spoken; destination = Destination.CHAT; featureDestination = null }
         else if (result.resultCode == android.app.Activity.RESULT_OK) voiceError = "I could not hear that. Tap the mic and try again."
     }
+    LaunchedEffect(voiceError) { voiceError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); voiceError = null } }
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -350,7 +352,7 @@ private fun HomeScreen(
             }
         }
 
-        Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp),
+        Box(Modifier.fillMaxWidth().height(230.dp).padding(vertical = 2.dp),
             contentAlignment = Alignment.Center) {
             OrbArtwork(Modifier.fillMaxWidth().aspectRatio(1.22f))
         }
@@ -462,11 +464,22 @@ private fun HomeInfoTile(title: String, value: String, detail: String, modifier:
 }
 
 @Composable
-private fun ChatScreen(secrets: SecureSecretStore) {
+private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null, onInitialPromptConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { ChatStore(context) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var draft by remember { mutableStateOf("") }
+    var voiceReplyEnabled by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember { TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS } }
+    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    LaunchedEffect(initialPrompt) {
+        if (!initialPrompt.isNullOrBlank()) {
+            draft = initialPrompt
+            voiceReplyEnabled = true
+            onInitialPromptConsumed()
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
@@ -558,6 +571,12 @@ private fun ChatScreen(secrets: SecureSecretStore) {
                                     val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                                     messages.add(reply)
                                     store.append(StoredMessage(reply.id, reply.text, false, reply.id))
+                                    if (voiceReplyEnabled && ttsReady) {
+                                        val speechLocale = if (answer.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+                                        if (tts.isLanguageAvailable(speechLocale) >= TextToSpeech.LANG_AVAILABLE) tts.language = speechLocale
+                                        tts.speak(answer.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-voice-reply")
+                                        voiceReplyEnabled = false
+                                    }
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     error = "Response cancelled."
                                     throw cancelled
