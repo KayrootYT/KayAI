@@ -135,6 +135,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         if (!ttsReady || message.isBlank()) { pausedForResponse = false; scheduleRestart(); return }
         isSpeaking = true
         recognizer?.cancel()
+        val speechLocale = if (message.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
+        tts?.language = speechLocale
         tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
