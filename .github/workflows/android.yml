@@ -99,18 +99,21 @@ jobs:
           RESPONSE_FILE="$(mktemp)"
           trap 'rm -f "${RESPONSE_FILE}"' EXIT
           if [[ "${BUILD_RESULT}" == "success" ]]; then
-            APK_PATH="./dist/app-debug.apk"
-            if [[ ! -f "${APK_PATH}" ]]; then
-              echo "::error::Build succeeded but APK artifact was not downloaded."
+            APK_PATH="$(find ./dist -type f -name '*.apk' -print -quit)"
+            if [[ -z "${APK_PATH}" || ! -r "${APK_PATH}" ]]; then
+              echo "::error::Build succeeded but no readable APK was found in the downloaded artifact."
+              echo "Downloaded artifact files:"
+              find ./dist -maxdepth 6 -type f -printf '%p (%s bytes)\\n' || true
               exit 1
             fi
+            echo "Uploading APK: ${APK_PATH} ($(stat -c '%s' "${APK_PATH}") bytes)"
             HTTP_STATUS="$(curl --silent --show-error \
               --output "${RESPONSE_FILE}" \
               --write-out "%{http_code}" \
               --request POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              --form "chat_id=${TELEGRAM_CHAT_ID}" \
-              --form "document=@${APK_PATH};type=application/vnd.android.package-archive" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              --form "document=@${APK_PATH}" \
               --form-string "caption=${MESSAGE} - KayAI debug APK attached")"
           else
             HTTP_STATUS="$(curl --silent --show-error \
