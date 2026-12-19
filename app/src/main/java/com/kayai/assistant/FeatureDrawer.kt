@@ -23,6 +23,16 @@ import androidx.compose.ui.unit.dp
 import com.kayai.assistant.data.MarketDataClient
 import com.kayai.assistant.data.MarketQuote
 import com.kayai.assistant.ai.FeatureAiService
+import com.kayai.assistant.reminders.ReminderScheduler
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import java.util.Calendar
+import java.text.SimpleDateFormat
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.util.Locale
@@ -30,6 +40,7 @@ import java.util.Locale
 private data class DrawerEntry(val title: String, val section: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val drawerEntries = listOf(
  DrawerEntry("Home","HOME",Icons.Outlined.Home), DrawerEntry("Maya Home","HOME",Icons.Outlined.Home),
+ DrawerEntry("Reminders","KAAM-KAAJ",Icons.Outlined.Alarm),
  DrawerEntry("Markets","KAAM-KAAJ",Icons.Outlined.TrendingUp), DrawerEntry("Marketing","KAAM-KAAJ",Icons.Outlined.Campaign),
  DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
  DrawerEntry("Website / Coding","KAAM-KAAJ",Icons.Outlined.Code), DrawerEntry("Terminal","KAAM-KAAJ",Icons.Outlined.Terminal),
@@ -96,6 +107,10 @@ internal fun KayAiFeatureScreen(title:String) {
  var marketQuotes by remember(title) { mutableStateOf<List<MarketQuote>>(emptyList()) }
  var marketLoading by remember(title) { mutableStateOf(false) }
  var actionLoading by remember(title) { mutableStateOf(false) }
+ var reminderItems by remember(title) { mutableStateOf(if (title == "Reminders") ReminderScheduler.all(context) else emptyList()) }
+ var reminderAt by remember(title) { mutableLongStateOf(System.currentTimeMillis() + 60 * 60 * 1000L) }
+ val dateFormat = remember { SimpleDateFormat("EEE, dd MMM • hh:mm a", Locale.getDefault()) }
+ val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> output = if (granted) "Notification permission granted." else "Notifications are disabled. Enable them in Android Settings." }
  val scope = rememberCoroutineScope()
  fun launch(intent:Intent,success:String) {
   runCatching { if(intent.resolveActivity(context.packageManager)==null) error("No compatible app is installed."); context.startActivity(intent); output=success }
@@ -108,6 +123,45 @@ internal fun KayAiFeatureScreen(title:String) {
  Column(Modifier.fillMaxSize().background(Color(0xFF090A10)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
   when(title) {
+   "Reminders" -> {
+    Text("Create local reminders. KayAI schedules an Android alarm and displays a notification; reminders stay on this device.",color=Color(0xFFADB0C0))
+    OutlinedTextField(input,{input=it.take(120)},Modifier.fillMaxWidth(),label={Text("Reminder title")},singleLine=true)
+    Text("Scheduled: "+dateFormat.format(java.util.Date(reminderAt)),color=Color(0xFFADB0C0))
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     OutlinedButton(onClick={
+      val c=Calendar.getInstance().apply { timeInMillis=reminderAt }
+      DatePickerDialog(context,{_,y,m,d->
+       val updated=Calendar.getInstance().apply { timeInMillis=reminderAt; set(Calendar.YEAR,y);set(Calendar.MONTH,m);set(Calendar.DAY_OF_MONTH,d) }
+       reminderAt=updated.timeInMillis
+      },c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()
+     }) { Text("Choose date") }
+     OutlinedButton(onClick={
+      val c=Calendar.getInstance().apply { timeInMillis=reminderAt }
+      TimePickerDialog(context,{_,h,m->
+       val updated=Calendar.getInstance().apply { timeInMillis=reminderAt;set(Calendar.HOUR_OF_DAY,h);set(Calendar.MINUTE,m);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }
+       reminderAt=updated.timeInMillis
+      },c.get(Calendar.HOUR_OF_DAY),c.get(Calendar.MINUTE),false).show()
+     }) { Text("Choose time") }
+    }
+    Button(onClick={
+     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+      notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+     }
+     if(input.isNotBlank() && reminderAt>System.currentTimeMillis()) {
+      runCatching { ReminderScheduler.schedule(context,input.trim(),reminderAt); reminderItems=ReminderScheduler.all(context).sortedBy{it.triggerAt};input="";output="Reminder scheduled." }
+       .onFailure { output=it.message ?: "Could not schedule reminder." }
+     } else output=if(input.isBlank()) "Enter a reminder title." else "Choose a future date and time."
+    },enabled=input.isNotBlank() && reminderAt>System.currentTimeMillis()){Text("Save reminder")}
+    if(reminderItems.isEmpty()) Text("No upcoming reminders.",color=Color(0xFFADB0C0))
+    reminderItems.sortedBy{it.triggerAt}.forEach { reminder ->
+     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171925)),shape=RoundedCornerShape(16.dp)) {
+      Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+       Column(Modifier.weight(1f)) { Text(reminder.title,fontWeight=FontWeight.SemiBold);Text(dateFormat.format(java.util.Date(reminder.triggerAt)),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall) }
+       TextButton(onClick={ReminderScheduler.cancel(context,reminder.id);reminderItems=ReminderScheduler.all(context);output="Reminder cancelled."}){Text("Cancel")}
+      }
+     }
+    }
+   }
    "Markets" -> {
     Text("Live cryptocurrency prices from CoinGecko. INR and USD quotes; public API rate limits apply. Stocks are not supported in this view.",color=Color(0xFFADB0C0))
     Text("Supported: "+MarketDataClient.supportedSymbols().joinToString(", "),color=Color(0xFFADB0C0),style=MaterialTheme.typography.bodySmall)
