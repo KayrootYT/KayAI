@@ -86,7 +86,7 @@ class ProviderApiClient(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use {
-                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText)
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() }
             }.orEmpty()
             val json = runCatching { JSONObject(body) }.getOrNull()
                 ?: throw ProviderApiException("${provider.title} returned an unreadable response (HTTP $status).")
