@@ -28,8 +28,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Build debug APK (retry transient repository throttling)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            if gradle :app:assembleDebug --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Build failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
