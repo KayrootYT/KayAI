@@ -64,6 +64,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -549,10 +551,12 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                     } else message.text
                     GeminiTurn(if (message.fromUser) "user" else "model", text)
                 }
+                val selectedModel = prefs.getString("model_id.${provider.id}", provider.defaultModel)
+                    ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
                 val answer = if (provider == AiProvider.GEMINI) {
-                    GeminiClient(key).generate(history)
+                    GeminiClient(key, selectedModel).generate(history)
                 } else {
-                    ProviderApiClient(provider, key).generate(history)
+                    ProviderApiClient(provider, key, selectedModel).generate(history)
                 }
                 val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                 messages.add(reply)
@@ -694,6 +698,8 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
             .getString("provider_id", "gemini") ?: "gemini")
     }
     val provider = AiProvider.fromId(providerId)
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var modelId by remember { mutableStateOf(provider.defaultModel) }
     val providerIdValid = provider.id == providerId
     val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
     var saved by remember { mutableStateOf(secrets.contains(secretName)) }
@@ -701,6 +707,8 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
     LaunchedEffect(providerId) {
         saved = secrets.contains(secretName)
         key = ""
+        modelId = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+            .getString("model_id.${provider.id}", provider.defaultModel) ?: provider.defaultModel
         status = null
     }
     var working by remember { mutableStateOf(false) }
@@ -747,24 +755,54 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         Text("AI provider", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Choose provider", fontWeight = FontWeight.SemiBold)
+                Text("Choose AI provider", fontWeight = FontWeight.SemiBold)
+                Box {
+                    OutlinedButton(onClick = { providerMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(provider.title + if (provider.freeTierNote != null) " • Free tier" else " • API key")
+                    }
+                    DropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
+                        AiProvider.values().forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(option.title, fontWeight = FontWeight.SemiBold)
+                                        Text(if (option.freeTierNote != null) "Free tier / developer access" else "Bring your own API key",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                onClick = { providerId = option.id; providerMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+                provider.freeTierNote?.let {
+                    Text(it + " Free quotas and access can change; check your provider dashboard before relying on it.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Model ID", fontWeight = FontWeight.Medium)
                 OutlinedTextField(
-                    value = providerId,
-                    onValueChange = { providerId = it.trim().lowercase().take(24) },
+                    value = modelId,
+                    onValueChange = { modelId = it.trim().take(160) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Provider ID") },
-                    supportingText = { Text("gemini, openai, openrouter, deepseek, groq, together, mistral, xai, nvidia, deepinfra") },
+                    label = { Text("Model ID") },
+                    supportingText = { Text("Default: ${provider.defaultModel}. You can enter another model supported by this provider.") },
                     singleLine = true
                 )
-                Text("Selected: ${provider.title} • default model: ${provider.defaultModel}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = {
-                    context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
-                        .edit().putString("provider_id", provider.id).apply()
-                    providerId = provider.id
-                    onProviderChanged(secrets.contains(secretName))
-                    status = "Provider selection saved. API key remains encrypted on this device."
-                }, enabled = providerIdValid && !working) { Text("Use this provider") }
-                if (!providerIdValid) Text("Unknown provider ID. Choose one from the supported list.", color = Color(0xFFFF9B9B))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { modelId = provider.defaultModel }, enabled = modelId != provider.defaultModel) {
+                        Text("Reset model")
+                    }
+                    Button(onClick = {
+                        context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("provider_id", provider.id)
+                            .putString("model_id.${provider.id}", modelId.ifBlank { provider.defaultModel })
+                            .apply()
+                        providerId = provider.id
+                        onProviderChanged(secrets.contains(secretName))
+                        status = "Provider and model saved. API key remains encrypted on this device."
+                    }, enabled = providerIdValid && modelId.matches(Regex("[a-zA-Z0-9._:/-]{1,160}")) && !working) { Text("Use provider") }
+                }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
@@ -776,13 +814,13 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                     Text(if (saved) "Saved" else "Not set", color = if (saved) Color(0xFF8DD9D0) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("Add your own API key. It is encrypted with Android Keystore and stored only on this device; provider usage may incur charges under your account.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (provider == AiProvider.GEMINI) {
+                if (provider.keyUrl.isNotBlank()) {
                     OutlinedButton(onClick = {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://aistudio.google.com/app/apikey"))
+                            android.net.Uri.parse(provider.keyUrl))
                         runCatching { context.startActivity(intent) }
                             .onFailure { status = "Unable to open Google AI Studio: ${it.message}" }
-                    }) { Text("Open Google AI Studio") }
+                    }) { Text("Get ${provider.title} API key") }
                 }
                 OutlinedTextField(
                     value = key, onValueChange = { key = it }, modifier = Modifier.fillMaxWidth(),
@@ -802,10 +840,11 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                             try {
                                 val candidate = key.trim().ifBlank { secrets.get(secretName).orEmpty() }
                                 if (candidate.isBlank()) error("Enter or save an API key first.")
+                                val selectedModel = modelId.ifBlank { provider.defaultModel }
                                 val result = if (provider == AiProvider.GEMINI) {
-                                    GeminiClient(candidate).test()
+                                    GeminiClient(candidate, selectedModel).test()
                                 } else {
-                                    ProviderApiClient(provider, candidate).test()
+                                    ProviderApiClient(provider, candidate, selectedModel).test()
                                 }
                                 status = "Connection successful: $result"
                             } catch (failure: Exception) {
