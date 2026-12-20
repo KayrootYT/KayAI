@@ -116,6 +116,8 @@ private const val THEME_KEY = "mode"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Remove any API key left by the retired third-party voice integration.
+        runCatching { SecureSecretStore(this).remove("elevenlabs.api_key") }
         setContent { KayAiApp() }
     }
 }
