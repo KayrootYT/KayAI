@@ -80,7 +80,7 @@ internal fun PhoneActionsScreen() {
                 if (commandStatus.isNotBlank()) {
                     Text(commandStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                commandMatches.drop(1).forEach { candidate ->
+                commandMatches.forEach { candidate ->
                     TextButton(onClick = { pendingApp = candidate }, modifier = Modifier.fillMaxWidth()) {
                         Text("Choose ${candidate.label}")
                     }
