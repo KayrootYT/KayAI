@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.media.MediaPlayer
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -21,7 +20,6 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import com.kayai.assistant.MainActivity
-import com.kayai.assistant.ElevenLabsVoice
 import com.kayai.assistant.PhoneActionDispatcher
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.ai.FeatureAiService
@@ -48,8 +46,6 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     private var restarting = false
     private var isSpeaking = false
     private var pausedForResponse = false
-    private var elevenPlayer: MediaPlayer? = null
-    private var activeAudioFile: File? = null
     @Volatile private var interruptMonitoring = false
     @Volatile private var interruptRecorder: AudioRecord? = null
     private var interruptEffect: AcousticEchoCanceler? = null
@@ -164,72 +160,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         isSpeaking = true
         pausedForResponse = true
         recognizer?.cancel()
-        scope.launch {
-            val key = runCatching { SecureSecretStore(this@WakeWordService).get(ElevenLabsVoice.SECRET_NAME) }
-                .getOrNull().orEmpty()
-            if (key.isNotBlank()) {
-                try {
-                    val prefs = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-                    val voiceId = prefs.getString("elevenlabs_voice_id", ElevenLabsVoice.VOICE_ID)
-                        ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{5,80}")) } ?: ElevenLabsVoice.VOICE_ID
-                    val speed = prefs.getFloat("speed", 1f).toDouble()
-                    val mode = prefs.getString("mode", "CHULBULI")
-                    val (style, stability) = when (mode) {
-                        "SWEET" -> 0.28 to 0.55
-                        "CALM" -> 0.12 to 0.72
-                        "ENERGETIC" -> 0.72 to 0.28
-                        "PROFESSIONAL" -> 0.18 to 0.68
-                        "CUSTOM" -> 0.40 to 0.48
-                        else -> 0.55 to 0.35
-                    }
-                    val audio = ElevenLabsVoice.synthesize(key, message.take(2500), voiceId, speed, style, stability)
-                    val file = withContext(Dispatchers.IO) {
-                        File(cacheDir, "kayai-wake-${System.currentTimeMillis()}.mp3").apply { writeBytes(audio) }
-                    }
-                    if (stopped.get()) {
-                        file.delete()
-                        return@launch
-                    }
-                    activeAudioFile?.delete()
-                    activeAudioFile = file
-                    elevenPlayer?.release()
-                    elevenPlayer = MediaPlayer().apply {
-                        setDataSource(file.absolutePath)
-                        setOnCompletionListener { player ->
-                            stopBargeInMonitor()
-                            runCatching { player.release() }
-                            if (elevenPlayer === player) elevenPlayer = null
-                            activeAudioFile?.delete()
-                            activeAudioFile = null
-                            finishSpeech()
-                        }
-                        setOnErrorListener { player, _, _ ->
-                            stopBargeInMonitor()
-                            runCatching { player.release() }
-                            if (elevenPlayer === player) elevenPlayer = null
-                            activeAudioFile?.delete()
-                            activeAudioFile = null
-                            speakWithAndroidTts(message)
-                            true
-                        }
-                        setOnPreparedListener { player ->
-                            if (!stopped.get()) {
-                                player.start()
-                                startBargeInMonitor()
-                            } else {
-                                runCatching { player.release() }
-                                file.delete()
-                            }
-                        }
-                        prepareAsync()
-                    }
-                    return@launch
-                } catch (_: Exception) {
-                    // Keep voice assistant usable if network, API quota, or TTS provider fails.
-                }
-            }
-            speakWithAndroidTts(message)
-        }
+        speakWithAndroidTts(message)
     }
 
     private fun speakWithAndroidTts(message: String) {
@@ -247,6 +178,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
             else -> if (message.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
         }
         tts?.language = speechLocale
+        val speed = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE).getFloat("speed", 1f).coerceIn(0.7f, 1.2f)
+        tts?.setSpeechRate(speed)
         tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
@@ -339,10 +272,6 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     private fun interruptForBargeIn() {
         stopBargeInMonitor()
         runCatching { tts?.stop() }
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
-        elevenPlayer = null
-        activeAudioFile?.delete()
-        activeAudioFile = null
         isSpeaking = false
         pausedForResponse = false
         awaitingCommand = true
