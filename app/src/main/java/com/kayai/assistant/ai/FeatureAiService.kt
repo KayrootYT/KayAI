@@ -36,6 +36,17 @@ object FeatureAiService {
         val boundedHistory = history.takeLast(24).map { turn ->
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
             else turn.copy(text = turn.text.take(4_000))
+        }.toMutableList()
+        // Live Voice is a spoken conversation: answer the latest request, not a long essay.
+        val latestUserIndex = boundedHistory.indexOfLast { it.role == "user" }
+        if (latestUserIndex >= 0) {
+            val latestUserText = boundedHistory[latestUserIndex].text
+            boundedHistory[latestUserIndex] = boundedHistory[latestUserIndex].copy(
+                text = "You are speaking in a natural, concise Hindi/English voice conversation. " +
+                    "Listen to the user's latest request and answer it directly. Never repeat or read the user's message back. " +
+                    "Keep ordinary replies to 1-3 short sentences; use more detail only when the user explicitly asks. " +
+                    "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + latestUserText
+            )
         }
         val result = if (provider == AiProvider.GEMINI) {
             GeminiClient(key).generate(boundedHistory)

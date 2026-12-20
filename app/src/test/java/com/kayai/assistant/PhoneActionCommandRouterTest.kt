@@ -24,6 +24,11 @@ class PhoneActionCommandRouterTest {
         assertEquals("com.google.android.youtube", PhoneActionCommandRouter.resolve("YouTube chala do", apps).targets.single().packageName)
     }
 
+    @Test fun resolvesHindiScriptAppCommands() {
+        assertEquals("com.whatsapp", PhoneActionCommandRouter.resolve("व्हाट्सएप खोलो", apps).targets.single().packageName)
+        assertEquals("com.google.android.youtube", PhoneActionCommandRouter.resolve("यूट्यूब चलाओ", apps).targets.single().packageName)
+    }
+
     @Test fun resolvesPoliteNaturalPhrases() {
         assertEquals("com.whatsapp", PhoneActionCommandRouter.resolve("Please open WhatsApp", apps).targets.single().packageName)
         assertEquals("com.whatsapp", PhoneActionCommandRouter.resolve("Mujhe WhatsApp kholo", apps).targets.single().packageName)
