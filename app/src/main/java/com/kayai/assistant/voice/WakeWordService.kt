@@ -24,6 +24,7 @@ import com.kayai.assistant.MainActivity
 import com.kayai.assistant.ElevenLabsVoice
 import com.kayai.assistant.PhoneActionDispatcher
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.security.SecureSecretStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
