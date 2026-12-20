@@ -69,7 +69,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         if (stopped.get() || restarting || isSpeaking || pausedForResponse) return
         runCatching {
             recognizer?.destroy()
-            recognizer = if (Build.VERSION.SDK_INT >= 34 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            recognizer = if (Build.VERSION.SDK_INT >= 34 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this@WakeWordService)) {
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             } else {
                 SpeechRecognizer.createSpeechRecognizer(this)
