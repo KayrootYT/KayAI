@@ -881,7 +881,6 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
             }
         }
         VoiceStudioSettings()
-        ElevenLabsVoiceSettings(secrets)
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Voice assistant", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
