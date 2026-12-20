@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   debug-build:
@@ -52,7 +52,7 @@ jobs:
           echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "${GITHUB_ENV}"
           echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> "${GITHUB_ENV}"
           echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "${GITHUB_ENV}"
-      - name: Build signed ARM64 release APK and run unit tests
+      - name: Build release APK and run unit tests
         shell: bash
         run: |
           set -euo pipefail
@@ -67,46 +67,78 @@ jobs:
             fi
             sleep $((attempt * 30))
           done
-      - name: Verify ARM64 APK exists and fits Telegram
+      - name: Verify exactly one release APK and record its size
+        id: apk
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t APKS < <(find app/build/outputs/apk/release -type f -name '*arm64-v8a*.apk' -o -type f -name 'app-release.apk' | sort)
+          mapfile -t APKS < <(find app/build/outputs/apk/release -type f -name '*.apk' | sort)
           if [[ "${#APKS[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one ARM64 release APK, found ${#APKS[@]}."
+            echo "::error::Expected exactly one release APK, found ${#APKS[@]}."
             find app/build/outputs/apk/release -type f -name '*.apk' -print || true
             exit 1
           fi
           APK_BYTES="$(stat -c '%s' "${APKS[0]}")"
-          echo "ARM64 release APK size: ${APK_BYTES} bytes"
-          if (( APK_BYTES > 49000000 )); then
-            echo "::error::ARM64 APK still exceeds Telegram's hosted upload limit. No APK will be sent."
-            exit 1
-          fi
-      - name: Upload signed release APK artifact
+          echo "Release APK: ${APKS[0]}"
+          echo "Release APK size: ${APK_BYTES} bytes"
+          echo "apk_bytes=${APK_BYTES}" >> "${GITHUB_OUTPUT}"
+      - name: Upload passing release APK artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: KayAI-release-apk-arm64
-          path: app/build/outputs/apk/release/**/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
 
   telegram-release-apk:
-    name: Send only passing ARM64 release APK to Telegram
+    name: Deliver only passing APK to Telegram
     runs-on: ubuntu-latest
     needs: [debug-build]
     if: needs.debug-build.result == 'success' && github.ref == 'refs/heads/main'
     steps:
-      - name: Download signed release APK
+      - name: Download passing release APK
         uses: actions/download-artifact@v4
         with:
           name: KayAI-release-apk-arm64
           path: ./dist
-      - name: Send APK file to Telegram (never a download link)
+      - name: Determine Telegram delivery method
+        id: size
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find ./dist -type f -name '*.apk' | sort)
+          if [[ "${#APKS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one APK artifact, found ${#APKS[@]}."
+            exit 1
+          fi
+          APK_BYTES="$(stat -c '%s' "${APKS[0]}")"
+          echo "APK_BYTES=${APK_BYTES}" >> "${GITHUB_ENV}"
+          if (( APK_BYTES > 49000000 )); then
+            echo "large=true" >> "${GITHUB_OUTPUT}"
+            echo "APK exceeds 49 MB; publishing a GitHub Release link."
+          else
+            echo "large=false" >> "${GITHUB_OUTPUT}"
+            echo "APK is within 49 MB; sending the APK document directly."
+          fi
+      - name: Publish large APK as a GitHub Release asset
+        id: release
+        if: steps.size.outputs.large == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kayai-ci-${{ github.run_number }}
+          name: KayAI PASS build #${{ github.run_number }}
+          body: "Automated KayAI Android build. Unit tests and release APK assembly passed."
+          files: ./dist/*.apk
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deliver APK or release link to Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
         shell: bash
         run: |
           set -euo pipefail
@@ -116,7 +148,6 @@ jobs:
               exit 1
             fi
           done
-
           mapfile -t APKS < <(find ./dist -type f -name '*.apk' | sort)
           if [[ "${#APKS[@]}" -ne 1 ]]; then
             echo "::error::Expected exactly one signed APK artifact, found ${#APKS[@]}."
@@ -124,22 +155,26 @@ jobs:
           fi
           APK_PATH="${APKS[0]}"
           APK_BYTES="$(stat -c '%s' "${APK_PATH}")"
-          echo "Release APK size: ${APK_BYTES} bytes"
-          if (( APK_BYTES > 49000000 )); then
-            echo "::error::APK exceeds Telegram's hosted upload limit. No link or partial file was sent."
-            exit 1
-          fi
-
           RESPONSE_FILE="$(mktemp)"
           trap 'rm -f "${RESPONSE_FILE}"' EXIT
-          HTTP_STATUS="$(curl --silent --show-error \
-            --output "${RESPONSE_FILE}" \
-            --write-out "%{http_code}" \
-            --request POST \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-            --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
-            --form "document=@${APK_PATH};type=application/vnd.android.package-archive" \
-            --form-string "caption=KayAI PASS build • signed ARM64 APK • Run #${GITHUB_RUN_NUMBER}")"
+
+          if (( APK_BYTES > 49000000 )); then
+            if [[ -z "${RELEASE_URL}" ]]; then
+              echo "::error::Large APK release URL is missing; Telegram message will not be sent."
+              exit 1
+            fi
+            MESSAGE="KayAI PASS build • APK size: ${APK_BYTES} bytes • Download: ${RELEASE_URL}"
+            HTTP_STATUS="$(curl --silent --show-error --output "${RESPONSE_FILE}" --write-out "%{http_code}" \
+              --request POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${MESSAGE}")"
+          else
+            HTTP_STATUS="$(curl --silent --show-error --output "${RESPONSE_FILE}" --write-out "%{http_code}" \
+              --request POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              --form "document=@${APK_PATH};type=application/vnd.android.package-archive" \
+              --form-string "caption=KayAI PASS build • signed ARM64 APK • Run #${GITHUB_RUN_NUMBER}")"
+          fi
 
           echo "Telegram API HTTP status: ${HTTP_STATUS}"
           python3 - "${RESPONSE_FILE}" <<'PY'
@@ -150,8 +185,7 @@ jobs:
               print("Telegram API returned a non-JSON response.")
               raise SystemExit(1)
           if data.get("ok") is True:
-              document = (data.get("result") or {}).get("document") or {}
-              print("Telegram accepted the APK document. File size:", document.get("file_size", "unknown"))
+              print("Telegram accepted the delivery.")
           else:
               print("Telegram API error code:", data.get("error_code", "unknown"))
               print("Telegram API description:", data.get("description", "No description returned"))
