@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.media.MediaPlayer
+import java.io.File
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -65,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -197,6 +200,7 @@ private class LiveVoiceEngine(
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var elevenPlayer: MediaPlayer? = null
     private var started = false
     private var listening = false
     private var waitingForAnswer = false
@@ -314,11 +318,67 @@ private class LiveVoiceEngine(
                 latestResponse = response
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
-                if (started && ttsReady) {
+                val elevenKey = runCatching {
+                    com.kayai.assistant.security.SecureSecretStore(context).get(ElevenLabsVoice.SECRET_NAME)
+                }.getOrNull().orEmpty()
+                var elevenPlayed = false
+                if (started && elevenKey.isNotBlank()) {
+                    try {
+                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500))
+                        val audioFile = withContext(Dispatchers.IO) {
+                            File(context.cacheDir, "kayai-elevenlabs-" + System.currentTimeMillis() + ".mp3").apply { writeBytes(audio) }
+                        }
+                        if (!started || released.get()) {
+                            audioFile.delete()
+                        } else {
+                            tts?.stop()
+                            elevenPlayer?.release()
+                            elevenPlayer = MediaPlayer().apply {
+                                setDataSource(audioFile.absolutePath)
+                                setOnPreparedListener { player ->
+                                    if (started && !released.get()) player.start() else {
+                                        runCatching { player.release() }
+                                        audioFile.delete()
+                                    }
+                                }
+                                setOnCompletionListener { player ->
+                                    runCatching { player.release() }
+                                    audioFile.delete()
+                                    if (elevenPlayer === player) elevenPlayer = null
+                                    handler.post {
+                                        if (started && !released.get()) {
+                                            onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
+                                            startListening()
+                                        }
+                                    }
+                                }
+                                setOnErrorListener { player, _, _ ->
+                                    runCatching { player.release() }
+                                    audioFile.delete()
+                                    if (elevenPlayer === player) elevenPlayer = null
+                                    handler.post {
+                                        if (started && !released.get()) {
+                                            onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "ElevenLabs playback failed. Check connection or remove the ElevenLabs key to use Android voice."))
+                                            startListening()
+                                        }
+                                    }
+                                    true
+                                }
+                                prepareAsync()
+                            }
+                            onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
+                            elevenPlayed = true
+                        }
+                    } catch (_: Exception) {
+                        // Keep the conversation usable when ElevenLabs is unavailable or out of credits.
+                        elevenPlayed = false
+                    }
+                }
+                if (!elevenPlayed && started && ttsReady) {
                     onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
                     tts?.language = if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                    tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-${System.currentTimeMillis()}")
-                } else if (started) {
+                    tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
+                } else if (!elevenPlayed && started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
                 }
@@ -335,6 +395,7 @@ private class LiveVoiceEngine(
     fun interruptAndListen() {
         if (released.get()) return
         tts?.stop()
+        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
         answerJob?.cancel()
         answerJob = null
         waitingForAnswer = false
@@ -352,6 +413,7 @@ private class LiveVoiceEngine(
         answerJob = null
         runCatching { recognizer?.cancel() }
         tts?.stop()
+        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
         listening = false
         onState(LiveVoiceUiState(phase = LiveVoicePhase.READY, transcript = latestTranscript, response = latestResponse))
     }
@@ -363,6 +425,7 @@ private class LiveVoiceEngine(
         runCatching { recognizer?.cancel(); recognizer?.destroy() }
         recognizer = null
         tts?.stop()
+        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
         tts?.shutdown()
         tts = null
         scope.cancel()
