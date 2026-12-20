@@ -503,6 +503,19 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
         if (cleanPrompt.isEmpty() || busy) return
         draft = ""
         error = null
+        val phoneAction = PhoneActionDispatcher.execute(context, cleanPrompt)
+        if (phoneAction.handled) {
+            val userMessage = ChatMessage(System.currentTimeMillis(), cleanPrompt, true)
+            messages.add(userMessage)
+            store.append(StoredMessage(userMessage.id, cleanPrompt, true, userMessage.id))
+            val actionReply = ChatMessage(System.currentTimeMillis() + 1, phoneAction.message, false)
+            messages.add(actionReply)
+            store.append(StoredMessage(actionReply.id, actionReply.text, false, actionReply.id))
+            if (speakReply && ttsReady) {
+                tts.speak(phoneAction.message, TextToSpeech.QUEUE_FLUSH, null, "kayai-phone-action")
+            }
+            return
+        }
         val userMessage = ChatMessage(System.currentTimeMillis(), cleanPrompt, true)
         messages.add(userMessage)
         store.append(StoredMessage(userMessage.id, cleanPrompt, true, userMessage.id))
