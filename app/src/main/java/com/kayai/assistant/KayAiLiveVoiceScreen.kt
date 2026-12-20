@@ -427,7 +427,13 @@ private class LiveVoiceEngine(
 
     private fun isStopCommand(text: String): Boolean {
         val value = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
-        val phrases = listOf("stop", "stop talking", "be quiet", "wait", "ruko", "ruk jao", "bas karo", "chup", "chup ho jao", "meri baat suno", "suno meri baat", "meri suno", "ek minute", "listen to me")
+        val phrases = listOf(
+            "stop", "stop talking", "be quiet", "wait", "pause", "hold on",
+            "ruko", "ruk jao", "bas karo", "chup", "chup ho jao",
+            "meri baat suno", "suno meri baat", "meri suno", "ek minute", "listen to me",
+            "रुको", "रुक जाओ", "बस करो", "चुप", "चुप हो जाओ",
+            "मेरी बात सुनो", "सुनो मेरी बात", "मेरी सुनो", "एक मिनट", "सुनो"
+        )
         return phrases.any { value == it || value.startsWith("$it ") }
     }
 
