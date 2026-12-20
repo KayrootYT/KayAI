@@ -143,6 +143,31 @@ private fun KayAiCoreHub(onSelect:(String)->Unit) {
 }
 
 @Composable
+private fun AiCoreProfileEditor(
+ title:String,
+ description:String,
+ prefs:android.content.SharedPreferences,
+ key:String,
+ defaultValue:String
+) {
+ var value by remember(title) { mutableStateOf(prefs.getString(key,defaultValue) ?: defaultValue) }
+ var saved by remember(title) { mutableStateOf(false) }
+ Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+  Text(description,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  OutlinedTextField(
+   value=value,onValueChange={value=it.take(8_000);saved=false},
+   modifier=Modifier.fillMaxWidth(),minLines=7,maxLines=14,
+   label={Text("$title instructions")},
+   supportingText={Text("Saved locally. Included in future KayAI AI requests.")}
+  )
+  Button(onClick={prefs.edit().putString(key,value.trim()).apply();saved=true},enabled=value.isNotBlank()) {
+   Icon(Icons.Outlined.Save,null); Spacer(Modifier.width(8.dp)); Text("Save $title")
+  }
+  if(saved) Text("$title saved and connected to AI chat.",color=MaterialTheme.colorScheme.secondary)
+ }
+}
+
+@Composable
 internal fun KayAiFeatureScreen(title:String, onSelect:(String)->Unit = {}) {
  if (title == "Phone Actions") { PhoneActionsScreen(); return }
  if (title == "AI Core") { KayAiCoreHub(onSelect); return }
@@ -170,6 +195,24 @@ internal fun KayAiFeatureScreen(title:String, onSelect:(String)->Unit = {}) {
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
   when(title) {
+   "Skills" -> AiCoreProfileEditor(
+    title="Skills",
+    description="Define reusable abilities and instructions KayAI should consider during conversations. These are guidance, not unrestricted background automation.",
+    prefs=prefs,key="skills_profile",
+    defaultValue="When asked to plan a task, break it into clear steps.\\nFor coding, inspect the existing project before proposing changes.\\nFor phone actions, explain what will happen and request confirmation for sensitive actions."
+   )
+   "Character" -> AiCoreProfileEditor(
+    title="Character",
+    description="Set KayAI's communication style and personality. This is included in AI requests.",
+    prefs=prefs,key="character_profile",
+    defaultValue="Warm, natural, confident Hindi-English assistant. Speak clearly, be friendly and concise. Adapt to the user's language."
+   )
+   "Soul" -> AiCoreProfileEditor(
+    title="Soul",
+    description="Set KayAI's core values, boundaries and priorities. Safety and Android permission rules still apply.",
+    prefs=prefs,key="soul_profile",
+    defaultValue="Be honest and useful. Protect private data. Never claim an action succeeded unless verified. Ask before sending messages, spending money, deleting data or changing sensitive settings."
+   )
    "Reminders" -> {
     Text("Create local reminders. KayAI schedules an Android alarm and displays a notification; reminders stay on this device.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(input,{input=it.take(120)},Modifier.fillMaxWidth(),label={Text("Reminder title")},singleLine=true)
