@@ -349,7 +349,20 @@ private class LiveVoiceEngine(
                 var elevenPlayed = false
                 if (started && elevenKey.isNotBlank()) {
                     try {
-                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500))
+                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                        val voiceId = voicePrefs.getString("elevenlabs_voice_id", ElevenLabsVoice.VOICE_ID)
+                            ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{5,80}")) } ?: ElevenLabsVoice.VOICE_ID
+                        val voiceSpeed = voicePrefs.getFloat("speed", 1f).toDouble()
+                        val voiceMode = voicePrefs.getString("mode", "CHULBULI")
+                        val (voiceStyle, voiceStability) = when (voiceMode) {
+                            "SWEET" -> 0.28 to 0.55
+                            "CALM" -> 0.12 to 0.72
+                            "ENERGETIC" -> 0.72 to 0.28
+                            "PROFESSIONAL" -> 0.18 to 0.68
+                            "CUSTOM" -> 0.40 to 0.48
+                            else -> 0.55 to 0.35
+                        }
+                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500), voiceId, voiceSpeed, voiceStyle, voiceStability)
                         val audioFile = withContext(Dispatchers.IO) {
                             File(context.cacheDir, "kayai-elevenlabs-" + System.currentTimeMillis() + ".mp3").apply { writeBytes(audio) }
                         }
@@ -408,7 +421,13 @@ private class LiveVoiceEngine(
                 if (!elevenPlayed && started && ttsReady) {
                     isSpeaking = true
                     onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
-                    tts?.language = if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+                    val voiceLanguage = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                        .getString("language", "hinglish")
+                    tts?.language = when (voiceLanguage) {
+                        "hindi" -> Locale("hi", "IN")
+                        "adaptive" -> if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+                        else -> Locale("hi", "IN")
+                    }
                     tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
                     startListening()
                 } else if (!elevenPlayed && started) {

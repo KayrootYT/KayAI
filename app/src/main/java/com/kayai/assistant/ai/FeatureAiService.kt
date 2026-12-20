@@ -33,6 +33,25 @@ object FeatureAiService {
         val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
         val key = SecureSecretStore(appContext).get(secretName)
             ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
+        val featurePrefs = appContext.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+        val mode = featurePrefs.getString("mode", "CHULBULI") ?: "CHULBULI"
+        val customStyle = featurePrefs.getString("personality", "").orEmpty().trim().take(2_000)
+        val language = featurePrefs.getString("language", "hinglish") ?: "hinglish"
+        val modeStyle = when (mode) {
+            "SWEET" -> "Be gentle, affectionate in a respectful way, warm and reassuring. Avoid overdoing emojis."
+            "CALM" -> "Speak calmly, patiently and soothingly. Keep a measured pace and avoid exaggerated excitement."
+            "ENERGETIC" -> "Be upbeat, lively, optimistic and expressive without shouting or being distracting."
+            "PROFESSIONAL" -> "Be composed, precise, mature and helpful. Avoid teasing and unnecessary jokes."
+            "CUSTOM" -> "Follow the user's custom personality instructions below."
+            else -> "Be naturally bubbly, playful, witty and sweet, with light harmless teasing when appropriate. Be sensible and serious for important topics; never force jokes."
+        }
+        val languageStyle = when (language) {
+            "hindi" -> "Reply in natural Hindi, using English only for technical terms or names."
+            "adaptive" -> "Reply in the same language and mix of languages the user uses."
+            else -> "Use natural Indian Hinglish: conversational Hindi with familiar English words, not stiff translation."
+        }
+        val voiceProfile = "$modeStyle $languageStyle " +
+            (if (customStyle.isNotBlank()) "Additional personality preferences: $customStyle" else "")
         val boundedHistory = history.takeLast(24).map { turn ->
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
             else turn.copy(text = turn.text.take(4_000))
@@ -42,7 +61,7 @@ object FeatureAiService {
         if (latestUserIndex >= 0) {
             val latestUserText = boundedHistory[latestUserIndex].text
             boundedHistory[latestUserIndex] = boundedHistory[latestUserIndex].copy(
-                text = "You are speaking in a natural, concise Hindi/English voice conversation. " +
+                text = "You are KayAI, a consistent assistant with this voice character: $voiceProfile " +
                     "Listen to the user's latest request and answer it directly. Never repeat or read the user's message back. " +
                     "Keep ordinary replies to 1-3 short sentences; use more detail only when the user explicitly asks. " +
                     "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + latestUserText

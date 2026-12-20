@@ -880,6 +880,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                 status?.let { Text(it, color = if (it.startsWith("Connection successful") || it.startsWith("API key encrypted")) Color(0xFF8DD9D0) else Color(0xFFFF9B9B), style = MaterialTheme.typography.bodySmall) }
             }
         }
+        VoiceStudioSettings()
         ElevenLabsVoiceSettings(secrets)
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Voice assistant", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
