@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kayai.assistant.security.SecureSecretStore
@@ -38,6 +39,7 @@ internal fun ElevenLabsVoiceSettings(secrets: SecureSecretStore) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -64,8 +66,7 @@ internal fun ElevenLabsVoiceSettings(secrets: SecureSecretStore) {
                 runCatching {
                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://elevenlabs.io/app/settings/api-keys"))
-                    // Launching is delegated to the platform from the current screen.
-                    KayAiExternalLink.open(intent)
+                    context.startActivity(intent)
                 }.onFailure { status = it.message ?: "Unable to open ElevenLabs." }
             }) { Text("Open ElevenLabs API keys") }
             OutlinedTextField(
