@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, "feat/**", "feature/**" ]
+    branches: [ main, "feat/**", "feature/**", "fix/**" ]
   pull_request:
   workflow_dispatch:
 
@@ -82,14 +82,7 @@ jobs:
     needs: [debug-build]
     if: always()
     steps:
-      - name: Download signed release APK
-        if: needs.debug-build.result == 'success' && github.ref == 'refs/heads/main'
-        uses: actions/download-artifact@v4
-        with:
-          name: KayAI-release-apk
-          path: ./dist
-
-      - name: Send build result and APK to Telegram channel
+      - name: Send build result and APK download location to Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -116,41 +109,23 @@ jobs:
           esac
 
           MESSAGE="${STATUS}
-          Repository: ${REPOSITORY}
-          Branch: ${BRANCH}
-          Run: #${RUN_NUMBER}
-          Commit: ${COMMIT}
-          Details: ${RUN_URL}"
+Repository: ${REPOSITORY}
+Branch: ${BRANCH}
+Run: #${RUN_NUMBER}
+Commit: ${COMMIT}
+Details and APK artifact: ${RUN_URL}
+${RELEASE_BRANCH:+Open the run, then Artifacts → KayAI-release-apk to download the signed APK.}"
 
           RESPONSE_FILE="$(mktemp)"
           trap 'rm -f "${RESPONSE_FILE}"' EXIT
-          if [[ "${BUILD_RESULT}" == "success" && "${RELEASE_BRANCH}" == "true" ]]; then
-            APK_PATH="$(find ./dist -type f -name '*.apk' -print -quit)"
-            if [[ -z "${APK_PATH}" || ! -r "${APK_PATH}" ]]; then
-              echo "::error::Build succeeded but no readable APK was found in the downloaded artifact."
-              echo "Downloaded artifact files:"
-              find ./dist -maxdepth 6 -type f -printf '%p (%s bytes)\\n' || true
-              exit 1
-            fi
-            echo "Uploading APK: ${APK_PATH} ($(stat -c '%s' "${APK_PATH}") bytes)"
-            HTTP_STATUS="$(curl --silent --show-error \
-              --output "${RESPONSE_FILE}" \
-              --write-out "%{http_code}" \
-              --request POST \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
-              --form "document=@${APK_PATH}" \
-              --form-string "caption=${MESSAGE} - KayAI signed release APK attached")"
-          else
-            HTTP_STATUS="$(curl --silent --show-error \
-              --output "${RESPONSE_FILE}" \
-              --write-out "%{http_code}" \
-              --request POST \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "text=${MESSAGE}" \
-              --data "disable_web_page_preview=true")"
-          fi
+          HTTP_STATUS="$(curl --silent --show-error \
+            --output "${RESPONSE_FILE}" \
+            --write-out "%{http_code}" \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            --data "disable_web_page_preview=true")"
 
           echo "Telegram API HTTP status: ${HTTP_STATUS}"
           python3 - "${RESPONSE_FILE}" <<'PY'
