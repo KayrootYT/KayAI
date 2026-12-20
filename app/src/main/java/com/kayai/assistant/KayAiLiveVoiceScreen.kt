@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.media.MediaPlayer
-import java.io.File
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -190,7 +188,6 @@ private class LiveVoiceEngine(
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var elevenPlayer: MediaPlayer? = null
     private var started = false
     private var listening = false
     private var waitingForAnswer = false
@@ -343,94 +340,25 @@ private class LiveVoiceEngine(
                 latestResponse = response
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
-                val elevenKey = runCatching {
-                    com.kayai.assistant.security.SecureSecretStore(context).get(ElevenLabsVoice.SECRET_NAME)
-                }.getOrNull().orEmpty()
-                var elevenPlayed = false
-                if (started && elevenKey.isNotBlank()) {
-                    try {
-                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-                        val voiceId = voicePrefs.getString("elevenlabs_voice_id", ElevenLabsVoice.VOICE_ID)
-                            ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{5,80}")) } ?: ElevenLabsVoice.VOICE_ID
-                        val voiceSpeed = voicePrefs.getFloat("speed", 1f).toDouble()
-                        val voiceMode = voicePrefs.getString("mode", "CHULBULI")
-                        val (voiceStyle, voiceStability) = when (voiceMode) {
-                            "SWEET" -> 0.28 to 0.55
-                            "CALM" -> 0.12 to 0.72
-                            "ENERGETIC" -> 0.72 to 0.28
-                            "PROFESSIONAL" -> 0.18 to 0.68
-                            "CUSTOM" -> 0.40 to 0.48
-                            else -> 0.55 to 0.35
-                        }
-                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500), voiceId, voiceSpeed, voiceStyle, voiceStability)
-                        val audioFile = withContext(Dispatchers.IO) {
-                            File(context.cacheDir, "kayai-elevenlabs-" + System.currentTimeMillis() + ".mp3").apply { writeBytes(audio) }
-                        }
-                        if (!started || released.get()) {
-                            audioFile.delete()
-                        } else {
-                            tts?.stop()
-                            elevenPlayer?.release()
-                            elevenPlayer = MediaPlayer().apply {
-                                setDataSource(audioFile.absolutePath)
-                                setOnPreparedListener { player ->
-                                    if (started && !released.get()) {
-                                        isSpeaking = true
-                                        player.start()
-                                        startListening()
-                                    } else {
-                                        runCatching { player.release() }
-                                        audioFile.delete()
-                                    }
-                                }
-                                setOnCompletionListener { player ->
-                                    runCatching { player.release() }
-                                    audioFile.delete()
-                                    if (elevenPlayer === player) elevenPlayer = null
-                                    handler.post {
-                                        if (started && !released.get() && isSpeaking) {
-                                            isSpeaking = false
-                                            onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
-                                            startListening()
-                                        }
-                                    }
-                                }
-                                setOnErrorListener { player, _, _ ->
-                                    runCatching { player.release() }
-                                    audioFile.delete()
-                                    if (elevenPlayer === player) elevenPlayer = null
-                                    handler.post {
-                                        if (started && !released.get()) {
-                                            isSpeaking = false
-                                            onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "ElevenLabs playback failed. Check connection or remove the ElevenLabs key to use Android voice."))
-                                            startListening()
-                                        }
-                                    }
-                                    true
-                                }
-                                prepareAsync()
-                            }
-                            onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
-                            elevenPlayed = true
-                        }
-                    } catch (_: Exception) {
-                        // Keep the conversation usable when ElevenLabs is unavailable or out of credits.
-                        elevenPlayed = false
-                    }
-                }
-                if (!elevenPlayed && started && ttsReady) {
+                if (started && ttsReady) {
                     isSpeaking = true
                     onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
-                    val voiceLanguage = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-                        .getString("language", "hinglish")
-                    tts?.language = when (voiceLanguage) {
+                    val voicePrefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                    val voiceLanguage = voicePrefs.getString("language", "hinglish")
+                    val locale = when (voiceLanguage) {
                         "hindi" -> Locale("hi", "IN")
                         "adaptive" -> if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                        else -> Locale("hi", "IN")
+                        else -> Locale("en", "IN")
                     }
+                    val languageResult = tts?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                    if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.setLanguage(Locale.getDefault())
+                        onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Selected voice language is not installed. Install speech data in Android settings."))
+                    }
+                    tts?.setSpeechRate(voicePrefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
                     tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
                     startListening()
-                } else if (!elevenPlayed && started) {
+                } else if (started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
                 }
@@ -459,8 +387,6 @@ private class LiveVoiceEngine(
     private fun stopCurrentSpeech() {
         isSpeaking = false
         runCatching { tts?.stop() }
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
-        elevenPlayer = null
     }
 
     fun interruptAndListen() {
