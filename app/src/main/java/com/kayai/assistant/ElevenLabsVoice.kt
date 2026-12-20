@@ -33,8 +33,14 @@ internal object ElevenLabsVoice {
         }
     }
 
-    suspend fun synthesize(apiKey: String, text: String): ByteArray = withContext(Dispatchers.IO) {
-        val connection = (URL("https://api.elevenlabs.io/v1/text-to-speech/$VOICE_ID?output_format=mp3_44100_128").openConnection() as HttpURLConnection).apply {
+    suspend fun synthesize(
+        apiKey: String,
+        text: String,
+        voiceId: String = VOICE_ID,
+        speed: Double = 1.0
+    ): ByteArray = withContext(Dispatchers.IO) {
+        require(voiceId.matches(Regex("[A-Za-z0-9_-]{5,80}"))) { "Enter a valid ElevenLabs voice ID." }
+        val connection = (URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId?output_format=mp3_44100_128").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 60000
@@ -47,7 +53,7 @@ internal object ElevenLabsVoice {
             val payload = JSONObject()
                 .put("text", text.take(2500))
                 .put("model_id", MODEL_ID)
-                .put("voice_settings", JSONObject().put("stability", 0.48).put("similarity_boost", 0.78))
+                .put("voice_settings", JSONObject().put("stability", 0.38).put("similarity_boost", 0.78).put("style", 0.35).put("speed", speed.coerceIn(0.7, 1.2)))
                 .toString()
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
