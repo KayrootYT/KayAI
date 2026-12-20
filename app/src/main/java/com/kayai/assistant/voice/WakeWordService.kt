@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.media.MediaPlayer
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -29,6 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** User-started microphone foreground service. Prefers Android's on-device speech service. */
@@ -44,6 +49,10 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     private var pausedForResponse = false
     private var elevenPlayer: MediaPlayer? = null
     private var activeAudioFile: File? = null
+    @Volatile private var interruptMonitoring = false
+    @Volatile private var interruptRecorder: AudioRecord? = null
+    private var interruptEffect: AcousticEchoCanceler? = null
+    private var interruptThread: Thread? = null
     private val stopped = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -186,6 +195,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                     elevenPlayer = MediaPlayer().apply {
                         setDataSource(file.absolutePath)
                         setOnCompletionListener { player ->
+                            stopBargeInMonitor()
                             runCatching { player.release() }
                             if (elevenPlayer === player) elevenPlayer = null
                             activeAudioFile?.delete()
@@ -193,6 +203,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                             finishSpeech()
                         }
                         setOnErrorListener { player, _, _ ->
+                            stopBargeInMonitor()
                             runCatching { player.release() }
                             if (elevenPlayer === player) elevenPlayer = null
                             activeAudioFile?.delete()
@@ -201,7 +212,10 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                             true
                         }
                         setOnPreparedListener { player ->
-                            if (!stopped.get()) player.start() else {
+                            if (!stopped.get()) {
+                                player.start()
+                                startBargeInMonitor()
+                            } else {
                                 runCatching { player.release() }
                                 file.delete()
                             }
@@ -235,7 +249,107 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
+    /**
+     * Hardware-AEC-gated voice activity monitor for barge-in. It deliberately stays
+     * disabled on devices without echo cancellation to avoid reacting to KayAI's
+     * own speaker output as if it were the user.
+     */
+    private fun startBargeInMonitor() {
+        if (stopped.get() || !isSpeaking || interruptMonitoring || !AcousticEchoCanceler.isAvailable()) return
+        val sampleRate = 16_000
+        val minimum = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minimum <= 0) return
+        val recorder = runCatching {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minimum, sampleRate / 5)
+            )
+        }.getOrNull() ?: return
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            return
+        }
+        val echoCanceler = runCatching { AcousticEchoCanceler.create(recorder.audioSessionId) }.getOrNull()
+        if (echoCanceler == null || runCatching { echoCanceler.enabled = true; echoCanceler.enabled }.getOrDefault(false).not()) {
+            runCatching { echoCanceler?.release() }
+            recorder.release()
+            return
+        }
+        interruptRecorder = recorder
+        interruptEffect = echoCanceler
+        interruptMonitoring = true
+        runCatching { recorder.startRecording() }.onFailure {
+            interruptMonitoring = false
+            runCatching { echoCanceler.release() }
+            runCatching { recorder.release() }
+            interruptRecorder = null
+            interruptEffect = null
+            return
+        }
+        interruptThread = Thread({
+            val samples = ShortArray(320)
+            var voiceFrames = 0
+            try {
+                while (interruptMonitoring && !stopped.get()) {
+                    val count = recorder.read(samples, 0, samples.size)
+                    if (count <= 0) continue
+                    var energy = 0.0
+                    for (index in 0 until count) {
+                        val value = samples[index].toDouble()
+                        energy += value * value
+                    }
+                    val rms = sqrt(energy / count)
+                    voiceFrames = if (rms >= 1_250.0) voiceFrames + 1 else maxOf(0, voiceFrames - 1)
+                    if (voiceFrames >= 4) {
+                        interruptMonitoring = false
+                        android.os.Handler(mainLooper).post {
+                            if (isSpeaking && !stopped.get()) interruptForBargeIn()
+                        }
+                        break
+                    }
+                }
+            } finally {
+                runCatching {
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+                }
+                runCatching { echoCanceler.release() }
+                runCatching { recorder.release() }
+                if (interruptRecorder === recorder) interruptRecorder = null
+                if (interruptEffect === echoCanceler) interruptEffect = null
+            }
+        }, "KayAI-BargeIn-VAD").apply { isDaemon = true; start() }
+    }
+
+    private fun stopBargeInMonitor() {
+        interruptMonitoring = false
+        val recorder = interruptRecorder
+        runCatching {
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        }
+    }
+
+    private fun interruptForBargeIn() {
+        stopBargeInMonitor()
+        runCatching { tts?.stop() }
+        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
+        elevenPlayer = null
+        activeAudioFile?.delete()
+        activeAudioFile = null
+        isSpeaking = false
+        pausedForResponse = false
+        awaitingCommand = true
+        startRecognition()
+    }
+
     private fun finishSpeech() {
+        stopBargeInMonitor()
         android.os.Handler(mainLooper).post {
             if (!stopped.get()) {
                 isSpeaking = false
@@ -285,9 +399,12 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         if (ttsReady) {
             tts?.language = Locale("en", "IN")
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+                override fun onStart(utteranceId: String?) {
+                    android.os.Handler(mainLooper).post { startBargeInMonitor() }
+                }
                 override fun onDone(utteranceId: String?) {
                     android.os.Handler(mainLooper).post {
+                        stopBargeInMonitor()
                         isSpeaking = false
                         pausedForResponse = false
                         scheduleRestart()
@@ -296,6 +413,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     android.os.Handler(mainLooper).post {
+                        stopBargeInMonitor()
                         isSpeaking = false
                         pausedForResponse = false
                         scheduleRestart()
@@ -337,6 +455,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         recognizer?.cancel()
         recognizer?.destroy()
         recognizer = null
+        stopBargeInMonitor()
         tts?.stop()
         runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
         elevenPlayer = null
