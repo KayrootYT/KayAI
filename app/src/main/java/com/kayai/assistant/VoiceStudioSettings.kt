@@ -98,7 +98,7 @@ internal fun VoiceStudioSettings() {
             Text("Create KayAI's own speaking style. Character and language settings guide AI replies; the selected ElevenLabs voice controls the actual vocal sound.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 
             Text("Voice character", fontWeight = FontWeight.SemiBold)
-            androidx.compose.material3.Box {
+            Box {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(voiceModes.firstOrNull { it.first == mode }?.second ?: "Chulbuli")
                 }
