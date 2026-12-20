@@ -82,8 +82,8 @@ internal fun KayAiPermissionsScreen() {
             if (Build.VERSION.SDK_INT >= 33) "Grant notifications" else null) {
             if (Build.VERSION.SDK_INT >= 33) { requestPermission = Manifest.permission.POST_NOTIFICATIONS; runtimeLauncher.launch(requestPermission) }
         },
-        PermissionRow("Accessibility service", "Needed only for user-requested cross-app screen actions. Enable KayAI manually; actions must be confirmed.",
-            { accessibilityEnabled() }, "Open Accessibility settings") { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+        PermissionRow("Accessibility service", "Universal cross-app automation is planned. This build registers the opt-in service, but the screen-action engine is not active yet.",
+            { accessibilityEnabled() }, note = "Do not enable until the automation feature is available"),
         PermissionRow("Notification access", "Optional notification awareness. Android requires a separate manual approval.",
             { notificationAccessEnabled() }, "Open notification access") { openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
         PermissionRow("Exact alarms", "Helps scheduled reminders fire at the requested time.",
