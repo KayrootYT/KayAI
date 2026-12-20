@@ -21,7 +21,7 @@ enum class AiProvider(
     val freeTierNote: String? = null,
     val keyUrl: String = ""
 ) {
-    GEMINI("gemini", "Google Gemini", "", GeminiClient.DEFAULT_MODEL),
+    GEMINI("gemini", "Google Gemini", "", GeminiClient.DEFAULT_MODEL, "Free Gemini API tier with model-specific quotas.", "https://aistudio.google.com/app/apikey"),
     OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini", null, "https://platform.openai.com/api-keys"),
     OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free", "Free model routing; 50 free requests/day on free variants for accounts below the credit threshold.", "https://openrouter.ai/keys"),
     DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", null, "https://platform.deepseek.com/api_keys"),
