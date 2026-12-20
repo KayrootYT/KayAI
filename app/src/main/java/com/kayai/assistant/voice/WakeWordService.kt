@@ -16,8 +16,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import com.kayai.assistant.MainActivity
-import com.kayai.assistant.ai.GeminiClient
-import com.kayai.assistant.security.SecureSecretStore
+import com.kayai.assistant.ai.FeatureAiService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,14 +67,13 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
 
     private fun startRecognition() {
         if (stopped.get() || restarting || isSpeaking || pausedForResponse) return
-        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            speak("Offline speech recognition is not available. Install an offline English India and Hindi speech pack, then try again.")
-            stopSelf()
-            return
-        }
         runCatching {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = if (Build.VERSION.SDK_INT >= 34 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
                 .also { it.setRecognitionListener(this) }
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -86,7 +84,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Build.VERSION.SDK_INT >= 34 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
@@ -95,6 +93,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
 
     override fun onResults(results: android.os.Bundle?) {
+        if (stopped.get() || isSpeaking || pausedForResponse) return
         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
         if (spoken.isNotBlank()) {
             if (!awaitingCommand && isWakePhrase(spoken)) {
@@ -113,10 +112,9 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         recognizer?.cancel()
         scope.launch {
             try {
-                val key = SecureSecretStore(this@WakeWordService).get("gemini.api_key")
-                    ?: throw IllegalStateException("Gemini API key is missing. Open KayAI Settings.")
                 val response = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    GeminiClient(key).generate(prompt)
+                    FeatureAiService.generateResponse(this@WakeWordService,
+                        "You are KayAI, a concise and helpful personal assistant. Follow the user's spoken request directly. Do not claim to perform actions you cannot actually perform.\n\nUser: $prompt")
                 }
                 speak(response)
             } catch (failure: Exception) {

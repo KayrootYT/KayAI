@@ -11,6 +11,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,7 +176,7 @@ private fun KayAiApp() {
                 KayAiFeatureDrawer { selected ->
                     navigationScope.launch { drawerState.close() }
                     when (selected) {
-                        "Home", "Maya Home" -> { featureDestination = null; destination = Destination.HOME }
+                        "Home" -> { featureDestination = null; destination = Destination.HOME }
                         "Settings" -> { featureDestination = null; destination = Destination.SETTINGS }
                         else -> featureDestination = selected
                     }
@@ -184,7 +189,10 @@ private fun KayAiApp() {
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).shadow(18.dp, RoundedCornerShape(30.dp)),
-                shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), tonalElevation = 5.dp
+                shape = RoundedCornerShape(30.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                tonalElevation = 12.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -216,7 +224,8 @@ private fun KayAiApp() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             AppHeader(providerConfigured, destination == Destination.HOME && featureDestination == null,
-                onMenuClick = { navigationScope.launch { drawerState.open() } })
+                onMenuClick = { navigationScope.launch { drawerState.open() } },
+                onNotificationsClick = { featureDestination = "Notifications" })
             if (featureDestination != null) {
                 KayAiFeatureScreen(featureDestination!!)
             } else when (destination) {
@@ -224,7 +233,9 @@ private fun KayAiApp() {
                     providerConfigured = providerConfigured,
                     openChat = { destination = Destination.CHAT },
                     openSettings = { destination = Destination.SETTINGS },
-                    openMemory = { destination = Destination.MEMORY }
+                    openMemory = { destination = Destination.MEMORY },
+                    openWeather = { pendingVoicePrompt = "Check the current weather in my location and explain how to get it if location access is unavailable."; destination = Destination.CHAT },
+                    openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT }
                 )
                 Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
                 Destination.MEMORY -> MemoryScreen(MemoryStore(context))
@@ -258,7 +269,7 @@ private fun BottomDestination(item: Destination, current: Destination, icon: and
 }
 
 @Composable
-private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuClick: () -> Unit) {
+private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuClick: () -> Unit, onNotificationsClick: () -> Unit) {
     val foreground = MaterialTheme.colorScheme.onSurface
     val surface = MaterialTheme.colorScheme.surfaceVariant
     Row(
@@ -280,7 +291,7 @@ private fun AppHeader(providerConfigured: Boolean, homeStyle: Boolean, onMenuCli
         }
         Spacer(Modifier.weight(1f))
         Surface(
-            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape),
+            modifier = Modifier.size(48.dp).shadow(12.dp, CircleShape).clickable(onClick = onNotificationsClick),
             shape = CircleShape, color = surface
         ) {
             Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = foreground,
@@ -294,7 +305,9 @@ private fun HomeScreen(
     providerConfigured: Boolean,
     openChat: () -> Unit,
     openSettings: () -> Unit,
-    openMemory: () -> Unit
+    openMemory: () -> Unit,
+    openWeather: () -> Unit,
+    openMood: () -> Unit
 ) {
     val date = java.time.LocalDate.now()
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d"))
@@ -357,9 +370,9 @@ private fun HomeScreen(
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeInfoTile("Weather", "Not connected", "Connect a weather source", Modifier.weight(1f))
+            HomeInfoTile("Weather", "Location", "Ask KayAI for weather", Modifier.weight(1f), openWeather)
             HomeInfoTile("Aaj", dateLabel, monthLabel, Modifier.weight(1f))
-            HomeInfoTile("Mood", "Kaisa ho?", "Tell KayAI in chat", Modifier.weight(1f))
+            HomeInfoTile("Mood", "Kaisa ho?", "Talk to KayAI", Modifier.weight(1f), openMood)
         }
 
         Surface(
@@ -385,10 +398,20 @@ private fun HomeScreen(
 
 @Composable
 private fun OrbArtwork(modifier: Modifier = Modifier) {
+    val pulseTransition = rememberInfiniteTransition(label = "KayAIOrbPulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
     Box(modifier, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension * 0.31f
+            val radius = size.minDimension * 0.31f * pulse
             drawCircle(Color(0x22E77B9A), radius * 1.42f, center)
             drawCircle(Color(0x44E77B9A), radius * 1.18f, center, style = Stroke(width = 3.dp.toPx()))
             for (i in 0 until 96) {
@@ -442,9 +465,16 @@ private fun HomeQuickAction(
 }
 
 @Composable
-private fun HomeInfoTile(title: String, value: String, detail: String, modifier: Modifier) {
+private fun HomeInfoTile(
+    title: String,
+    value: String,
+    detail: String,
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null
+) {
     Surface(
-        modifier = modifier.height(124.dp).shadow(8.dp, RoundedCornerShape(25.dp)),
+        modifier = modifier.height(124.dp).shadow(8.dp, RoundedCornerShape(25.dp))
+            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base },
         shape = RoundedCornerShape(25.dp), color = MaterialTheme.colorScheme.surface
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -462,21 +492,83 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
     val store = remember { ChatStore(context) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var draft by remember { mutableStateOf("") }
-    var voiceReplyEnabled by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     val tts = remember { TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS } }
     DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
-    LaunchedEffect(initialPrompt) {
-        if (!initialPrompt.isNullOrBlank()) {
-            draft = initialPrompt
-            voiceReplyEnabled = true
-            onInitialPromptConsumed()
-        }
-    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun sendPrompt(prompt: String, speakReply: Boolean) {
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isEmpty() || busy) return
+        draft = ""
+        error = null
+        val userMessage = ChatMessage(System.currentTimeMillis(), cleanPrompt, true)
+        messages.add(userMessage)
+        store.append(StoredMessage(userMessage.id, cleanPrompt, true, userMessage.id))
+        activeJob = scope.launch {
+            busy = true
+            try {
+                val prefs = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
+                val provider = AiProvider.fromId(prefs.getString("provider_id", "gemini"))
+                val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
+                val key = secrets.get(secretName)
+                    ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
+                val assistantRules = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
+                    .getString("assistant_rules", "").orEmpty().trim().take(3_000)
+                val savedMemories = MemoryStore(context).all().takeLast(30)
+                    .joinToString("\n") { "• " + it.take(300) }.take(2_500)
+                val history = messages.takeLast(20).map { message ->
+                    val text = if (message.id == userMessage.id) {
+                        buildString {
+                            if (assistantRules.isNotBlank()) {
+                                append("Assistant rules (follow these):\n")
+                                append(assistantRules)
+                                append("\n\n")
+                            }
+                            if (savedMemories.isNotBlank()) {
+                                append("User-approved saved memories (use only when relevant):\n")
+                                append(savedMemories)
+                                append("\n\n")
+                            }
+                            append(message.text)
+                        }
+                    } else message.text
+                    GeminiTurn(if (message.fromUser) "user" else "model", text)
+                }
+                val answer = if (provider == AiProvider.GEMINI) {
+                    GeminiClient(key).generate(history)
+                } else {
+                    ProviderApiClient(provider, key).generate(history)
+                }
+                val reply = ChatMessage(System.currentTimeMillis(), answer, false)
+                messages.add(reply)
+                store.append(StoredMessage(reply.id, reply.text, false, reply.id))
+                if (speakReply && ttsReady) {
+                    val speechLocale = if (answer.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+                    if (tts.isLanguageAvailable(speechLocale) >= TextToSpeech.LANG_AVAILABLE) tts.language = speechLocale
+                    tts.speak(answer.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-voice-reply")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                error = "Response cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "Unable to get a response. Check your connection and API key."
+            } finally {
+                busy = false
+                activeJob = null
+            }
+        }
+    }
+
+    LaunchedEffect(initialPrompt) {
+        if (!initialPrompt.isNullOrBlank()) {
+            sendPrompt(initialPrompt, true)
+            onInitialPromptConsumed()
+        }
+    }
 
     LaunchedEffect(Unit) {
         messages.clear()
@@ -518,70 +610,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 }
             } else {
                 Button(
-                    onClick = {
-                        val prompt = draft.trim()
-                        if (prompt.isNotEmpty()) {
-                            draft = ""
-                            error = null
-                            val userMessage = ChatMessage(System.currentTimeMillis(), prompt, true)
-                            messages.add(userMessage)
-                            store.append(StoredMessage(userMessage.id, prompt, true, userMessage.id))
-                            activeJob = scope.launch {
-                                busy = true
-                                try {
-                                    val prefs = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
-                                    val provider = AiProvider.fromId(prefs.getString("provider_id", "gemini"))
-                                    val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
-                                    val key = secrets.get(secretName)
-                                        ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
-                                    val assistantRules = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
-                                        .getString("assistant_rules", "").orEmpty().trim().take(3_000)
-                                    val savedMemories = MemoryStore(context).all().takeLast(30)
-                                        .joinToString("\n") { "• " + it.take(300) }.take(2_500)
-                                    val history = messages.takeLast(20).map { message ->
-                                        val text = if (message.id == userMessage.id) {
-                                            buildString {
-                                                if (assistantRules.isNotBlank()) {
-                                                    append("Assistant rules (follow these):\n")
-                                                    append(assistantRules)
-                                                    append("\n\n")
-                                                }
-                                                if (savedMemories.isNotBlank()) {
-                                                    append("User-approved saved memories (use only when relevant):\n")
-                                                    append(savedMemories)
-                                                    append("\n\n")
-                                                }
-                                                append(message.text)
-                                            }
-                                        } else message.text
-                                        GeminiTurn(if (message.fromUser) "user" else "model", text)
-                                    }
-                                    val answer = if (provider == AiProvider.GEMINI) {
-                                        GeminiClient(key).generate(history)
-                                    } else {
-                                        ProviderApiClient(provider, key).generate(history)
-                                    }
-                                    val reply = ChatMessage(System.currentTimeMillis(), answer, false)
-                                    messages.add(reply)
-                                    store.append(StoredMessage(reply.id, reply.text, false, reply.id))
-                                    if (voiceReplyEnabled && ttsReady) {
-                                        val speechLocale = if (answer.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                                        if (tts.isLanguageAvailable(speechLocale) >= TextToSpeech.LANG_AVAILABLE) tts.language = speechLocale
-                                        tts.speak(answer.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-voice-reply")
-                                        voiceReplyEnabled = false
-                                    }
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    error = "Response cancelled."
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    error = failure.message ?: "Unable to get a response. Check your connection and API key."
-                                } finally {
-                                    busy = false
-                                    activeJob = null
-                                }
-                            }
-                        }
-                    },
+                    onClick = { sendPrompt(draft, false) },
                     enabled = draft.isNotBlank(), modifier = Modifier.padding(start = 6.dp)
                 ) { Icon(Icons.Outlined.Send, contentDescription = "Send message") }
             }

@@ -48,7 +48,15 @@ object ReminderScheduler {
         val intent=Intent(context,ReminderReceiver::class.java).putExtra("id",item.id).putExtra("title",item.title)
         val pending=PendingIntent.getBroadcast(context,item.id,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val alarms=context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,item.triggerAt,pending)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                alarms.setWindow(AlarmManager.RTC_WAKEUP, item.triggerAt, item.triggerAt + 60_000L, pending)
+            } else {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.triggerAt, pending)
+            }
+        } catch (_: SecurityException) {
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, item.triggerAt, item.triggerAt + 60_000L, pending)
+        }
     }
 
     internal fun removeFired(context:Context,id:Int) = write(context,read(context).filterNot { it.id==id })

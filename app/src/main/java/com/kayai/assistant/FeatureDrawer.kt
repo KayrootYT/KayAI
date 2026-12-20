@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,14 +41,14 @@ import java.util.Locale
 
 private data class DrawerEntry(val title: String, val section: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val drawerEntries = listOf(
- DrawerEntry("Home","HOME",Icons.Outlined.Home), DrawerEntry("Maya Home","HOME",Icons.Outlined.Home),
+ DrawerEntry("Home","HOME",Icons.Outlined.Home),
  DrawerEntry("Reminders","KAAM-KAAJ",Icons.Outlined.Alarm),
  DrawerEntry("Markets","KAAM-KAAJ",Icons.Outlined.TrendingUp), DrawerEntry("Marketing","KAAM-KAAJ",Icons.Outlined.Campaign),
  DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
  DrawerEntry("Website / Coding","KAAM-KAAJ",Icons.Outlined.Code), DrawerEntry("Terminal","KAAM-KAAJ",Icons.Outlined.Terminal),
- DrawerEntry("Games with Maya","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language),
+ DrawerEntry("Games","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language),
  DrawerEntry("Accessibility","KAAM-KAAJ",Icons.Outlined.AccessibilityNew), DrawerEntry("Settings","SYSTEM",Icons.Outlined.Settings),
- DrawerEntry("Maya ke rules","SYSTEM",Icons.Outlined.Policy), DrawerEntry("PC ⇄ Phone","SYSTEM",Icons.Outlined.SwapHoriz),
+ DrawerEntry("KayAI rules","SYSTEM",Icons.Outlined.Policy), DrawerEntry("PC ⇄ Phone","SYSTEM",Icons.Outlined.SwapHoriz),
  DrawerEntry("Privacy Policy","AUR",Icons.Outlined.Lock), DrawerEntry("About","AUR",Icons.Outlined.Info),
  DrawerEntry("Upgrade","AUR",Icons.Outlined.Star), DrawerEntry("Notifications","AUR",Icons.Outlined.Notifications)
 )
@@ -120,7 +122,7 @@ internal fun KayAiFeatureScreen(title:String) {
   val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,text) }
   launch(Intent.createChooser(send,"Share with"),"Android share sheet opened.")
  }
- Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
   when(title) {
    "Reminders" -> {
@@ -238,7 +240,7 @@ internal fun KayAiFeatureScreen(title:String) {
     OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Command: help, date, device, storage")},singleLine=true)
     Button(onClick={output=when(input.trim().lowercase()){"help"->"Available: help, date, device, storage";"date"->LocalDateTime.now().toString();"device"->"Android SDK "+android.os.Build.VERSION.SDK_INT+" • "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL;"storage"->"App data: "+context.filesDir.absolutePath;else->"Command not allowed. Type help."}}){Text("Run safe command")}
    }
-   "Games with Maya" -> {
+   "Games" -> {
     Text("Quick tap game",color=MaterialTheme.colorScheme.onSurfaceVariant);Text("Score: "+score,style=MaterialTheme.typography.displaySmall)
     Button(onClick={score++}){Text("Tap!")};TextButton(onClick={score=0}){Text("Reset")}
    }
@@ -257,7 +259,7 @@ internal fun KayAiFeatureScreen(title:String) {
     Text("Accessibility controls are managed by Android. KayAI does not enable an accessibility service automatically.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick={launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),"Accessibility settings opened.")}){Text("Open Accessibility settings")}
    }
-   "Maya ke rules" -> {
+   "KayAI rules" -> {
     var rules by remember { mutableStateOf(prefs.getString("assistant_rules","Be helpful, honest, and protect my privacy.")?:"") }
     OutlinedTextField(rules,{rules=it},Modifier.fillMaxWidth(),label={Text("Assistant rules")},minLines=5)
     Button(onClick={prefs.edit().putString("assistant_rules",rules).apply();output="Rules saved locally and will be included in future AI requests."}){Text("Save rules")}

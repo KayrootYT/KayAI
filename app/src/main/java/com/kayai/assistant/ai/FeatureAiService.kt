@@ -5,6 +5,24 @@ import com.kayai.assistant.security.SecureSecretStore
 
 /** Shared BYOK entry point for non-chat AI tools. */
 object FeatureAiService {
+    suspend fun generateResponse(context: Context, prompt: String): String {
+        require(prompt.isNotBlank()) { "Enter a request first." }
+        val appContext = context.applicationContext
+        val preferences = appContext.getSharedPreferences("kayai_ai_settings", Context.MODE_PRIVATE)
+        val provider = AiProvider.fromId(preferences.getString("provider_id", "gemini"))
+        val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
+        val key = SecureSecretStore(appContext).get(secretName)
+            ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
+        val turns = listOf(GeminiTurn("user", prompt.trim().take(8_000)))
+        val result = if (provider == AiProvider.GEMINI) {
+            GeminiClient(key).generate(turns)
+        } else {
+            ProviderApiClient(provider, key).generate(turns)
+        }
+        return result.trim().takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("The selected AI provider returned an empty response.")
+    }
+
     suspend fun generate(context: Context, instruction: String): String {
         require(instruction.isNotBlank()) { "Enter a request first." }
         val appContext = context.applicationContext
