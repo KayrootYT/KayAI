@@ -45,8 +45,8 @@ private data class PermissionRow(
     val purpose: String,
     val state: () -> Boolean,
     val actionLabel: String? = null,
-    val action: (() -> Unit)? = null,
-    val note: String? = null
+    val note: String? = null,
+    val action: (() -> Unit)? = null
 )
 
 @Composable
