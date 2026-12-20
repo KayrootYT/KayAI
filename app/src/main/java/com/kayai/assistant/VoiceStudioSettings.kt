@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.kayai.assistant.security.SecureSecretStore
 import java.io.File
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object KayAiVoiceProfile {
     const val PREFS = "kayai_voice_studio"
