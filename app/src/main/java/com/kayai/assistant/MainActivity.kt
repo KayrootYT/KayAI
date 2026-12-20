@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Destination(val label: String) {
-    HOME("Home"), CHAT("Chat"), MEMORY("Memory"), SETTINGS("Settings")
+    HOME("Home"), CHAT("Chat"), VOICE("Voice"), MEMORY("Memory"), SETTINGS("Settings")
 }
 
 private data class ChatMessage(val id: Long, val text: String, val fromUser: Boolean)
@@ -138,6 +138,7 @@ private fun KayAiTheme(mode: String, content: @Composable () -> Unit) {
 private fun KayAiApp() {
     val context = LocalContext.current
     val secrets = remember { SecureSecretStore(context) }
+    var onboardingCompleted by remember { mutableStateOf(context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getBoolean("complete", false)) }
     var themeMode by remember { mutableStateOf(context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).getString(THEME_KEY, "dark") ?: "dark") }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
     var voiceError by remember { mutableStateOf<String?>(null) }
@@ -169,6 +170,9 @@ private fun KayAiApp() {
     val navigationScope = rememberCoroutineScope()
 
     KayAiTheme(themeMode) {
+    if (!onboardingCompleted) {
+        KayAiFirstRunTutorial { onboardingCompleted = true }
+    } else {
     androidx.compose.material3.ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -201,15 +205,7 @@ private fun KayAiApp() {
                     Surface(
                         modifier = Modifier.size(58.dp).shadow(10.dp, CircleShape).clickable {
                             featureDestination = null
-                            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                                    if (Build.VERSION.SDK_INT >= 34) { putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true); putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN")) }
-                                }
-                                runCatching { speechLauncher.launch(intent) }.onFailure { voiceError = it.message ?: "Speech recognition is unavailable." }
-                            } else audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            destination = Destination.VOICE
                         }, shape = CircleShape, color = MaterialTheme.colorScheme.primary
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -238,6 +234,7 @@ private fun KayAiApp() {
                     openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT }
                 )
                 Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
+                Destination.VOICE -> KayAiLiveVoiceScreen(onClose = { destination = Destination.HOME })
                 Destination.MEMORY -> MemoryScreen(MemoryStore(context))
                 Destination.SETTINGS -> SettingsScreen(
                     secrets = secrets,
@@ -247,6 +244,7 @@ private fun KayAiApp() {
                 )
             }
         }
+    }
     }
     }
     }
