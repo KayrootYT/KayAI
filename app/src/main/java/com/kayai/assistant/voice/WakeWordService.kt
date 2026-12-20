@@ -83,11 +83,14 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                 SpeechRecognizer.createSpeechRecognizer(this)
             }
                 .also { it.setRecognitionListener(this) }
+            val voiceLanguage = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                .getString("language", "hinglish")
+            val recognitionTag = if (voiceLanguage == "hindi") "hi-IN" else "en-IN"
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("en", "IN").toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale("en", "IN").toLanguageTag())
-                if (Build.VERSION.SDK_INT >= 34) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, recognitionTag)
+                if (Build.VERSION.SDK_INT >= 34 && voiceLanguage != "hindi") {
                     putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN"))
                 }
