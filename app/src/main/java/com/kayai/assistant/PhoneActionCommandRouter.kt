@@ -31,7 +31,7 @@ internal object PhoneActionCommandRouter {
         }
         return when (matches.size) {
             0 -> Match(emptyList(), "No installed app matched “$appQuery”.")
-            1 -> Match(matches, "Ready to open \${matches.first().label}. Confirm before launching.")
+            1 -> Match(matches, "Ready to open ${matches.first().label}. Confirm before launching.")
             else -> Match(matches.take(8), "More than one app matched “$appQuery”. Choose the correct app.")
         }
     }
