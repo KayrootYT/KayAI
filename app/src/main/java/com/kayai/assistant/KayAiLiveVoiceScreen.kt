@@ -316,6 +316,7 @@ private class LiveVoiceEngine(
                 waitingForAnswer = false
                 if (started && ttsReady) {
                     onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
+                    tts?.language = if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
                     tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-${System.currentTimeMillis()}")
                 } else if (started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
