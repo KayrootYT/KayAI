@@ -356,9 +356,9 @@ private fun HomeScreen(
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(230.dp).padding(vertical = 2.dp),
+        Box(Modifier.fillMaxWidth().height(248.dp).padding(vertical = 2.dp),
             contentAlignment = Alignment.Center) {
-            OrbArtwork(Modifier.fillMaxWidth().aspectRatio(1.22f))
+            KayAiAvatar(KayAiAvatarMood.IDLE, Modifier.size(236.dp))
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
