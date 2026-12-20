@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kayai_accessibility_description">KayAI uses accessibility only for user-requested phone assistance. Actions will require confirmation in KayAI.</string>
+</resources>
