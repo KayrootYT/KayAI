@@ -23,6 +23,18 @@ class AiProviderTest {
     }
 
     @Test
+    fun freeTierProvidersHaveWorkingDefaultsAndKeyPages() {
+        listOf(AiProvider.GEMINI, AiProvider.NVIDIA, AiProvider.GROQ, AiProvider.OPENROUTER).forEach { provider ->
+            assertTrue(provider.freeTierNote?.isNotBlank() == true)
+            assertTrue(provider.keyUrl.startsWith("https://"))
+            assertTrue(provider.defaultModel.isNotBlank())
+        }
+        assertEquals("openrouter/free", AiProvider.OPENROUTER.defaultModel)
+        assertEquals("openai/gpt-oss-120b", AiProvider.GROQ.defaultModel)
+        assertEquals("nvidia/nemotron-3.5-lightning-30b-a3b", AiProvider.NVIDIA.defaultModel)
+    }
+
+    @Test
     fun everyOpenAiCompatibleProviderUsesHttpsAndHasDefaultModel() {
         AiProvider.values().filter { it != AiProvider.GEMINI }.forEach { provider ->
             assertTrue(provider.baseUrl.startsWith("https://"))
