@@ -46,7 +46,7 @@ private val drawerEntries = listOf(
  DrawerEntry("Markets","KAAM-KAAJ",Icons.Outlined.TrendingUp), DrawerEntry("Marketing","KAAM-KAAJ",Icons.Outlined.Campaign),
  DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
  DrawerEntry("Website / Coding","KAAM-KAAJ",Icons.Outlined.Code), DrawerEntry("Terminal","KAAM-KAAJ",Icons.Outlined.Terminal),
- DrawerEntry("Games","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language), DrawerEntry("Phone Actions","KAAM-KAAJ",Icons.Outlined.PhoneAndroid),
+ DrawerEntry("Games","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language), DrawerEntry("Phone Actions","KAAM-KAAJ",Icons.Outlined.PhoneAndroid), DrawerEntry("WhatsApp","KAAM-KAAJ",Icons.Outlined.Chat),
  DrawerEntry("Accessibility","KAAM-KAAJ",Icons.Outlined.AccessibilityNew), DrawerEntry("Settings","SYSTEM",Icons.Outlined.Settings),
  DrawerEntry("KayAI rules","SYSTEM",Icons.Outlined.Policy), DrawerEntry("PC ⇄ Phone","SYSTEM",Icons.Outlined.SwapHoriz),
  DrawerEntry("Privacy Policy","AUR",Icons.Outlined.Lock), DrawerEntry("About","AUR",Icons.Outlined.Info),
@@ -101,7 +101,7 @@ internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
 
 @Composable
 internal fun KayAiFeatureScreen(title:String) {
- if (title == "Phone Actions") { PhoneActionsScreen(); return }
+ if (title == "Phone Actions") { PhoneActionsScreen(); return }\n if (title == "WhatsApp") { WhatsAppDraftScreen(); return }
  val context=LocalContext.current
  val prefs=remember { context.getSharedPreferences("kayai_feature_data",0) }
  var input by remember(title) { mutableStateOf("") }
