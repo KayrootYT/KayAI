@@ -41,7 +41,7 @@ import java.util.Locale
 
 private data class DrawerEntry(val title: String, val section: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val drawerEntries = listOf(
- DrawerEntry("Home","HOME",Icons.Outlined.Home),
+ DrawerEntry("Home","HOME",Icons.Outlined.Home), DrawerEntry("AI Core","HOME",Icons.Outlined.Hub),
  DrawerEntry("Reminders","KAAM-KAAJ",Icons.Outlined.Alarm),
  DrawerEntry("Markets","KAAM-KAAJ",Icons.Outlined.TrendingUp), DrawerEntry("Marketing","KAAM-KAAJ",Icons.Outlined.Campaign),
  DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
@@ -100,8 +100,52 @@ internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
 }
 
 @Composable
-internal fun KayAiFeatureScreen(title:String) {
+private fun KayAiCoreHub(onSelect:(String)->Unit) {
+ val nodes = listOf(
+  Triple("MEMORY","Your saved facts and preferences",Icons.Outlined.Memory),
+  Triple("SKILLS","Teach KayAI how to perform repeatable tasks",Icons.Outlined.School),
+  Triple("CHARACTER","Choose how KayAI speaks and behaves",Icons.Outlined.Favorite),
+  Triple("CHAT","Talk to your connected AI provider",Icons.Outlined.Chat),
+  Triple("SOUL","Set core values and boundaries",Icons.Outlined.AutoAwesome),
+  Triple("SETTINGS","Providers, API keys, voice and appearance",Icons.Outlined.Settings)
+ )
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+  Text("KayAI Neural Core",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+  Text("Six connected modules. Each module opens its real settings or workspace; your saved context is supplied to future AI conversations.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF092B45)),shape=RoundedCornerShape(28.dp),modifier=Modifier.fillMaxWidth()) {
+   Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+    KayAiAvatar(KayAiAvatarMood.IDLE,Modifier.size(190.dp))
+    Text("KAYAI CORE",color=Color(0xFF9DEBFF),fontWeight=FontWeight.Bold)
+    Text("AI connection hub",color=Color.White.copy(alpha=.8f),style=MaterialTheme.typography.bodySmall)
+   }
+  }
+  nodes.forEachIndexed { index,node ->
+   Card(
+    onClick={onSelect(node.first)},
+    colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+    shape=RoundedCornerShape(18.dp),
+    modifier=Modifier.fillMaxWidth()
+   ) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+     Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.14f)) {
+      Icon(node.third,node.first,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(11.dp).size(24.dp))
+     }
+     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+      Text(node.first,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+      Text(node.second,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+     }
+     Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.primary)
+    }
+   }
+   if(index != nodes.lastIndex) Box(Modifier.padding(start=32.dp).width(2.dp).height(7.dp).background(MaterialTheme.colorScheme.primary.copy(alpha=.55f)))
+  }
+ }
+}
+
+@Composable
+internal fun KayAiFeatureScreen(title:String, onSelect:(String)->Unit = {}) {
  if (title == "Phone Actions") { PhoneActionsScreen(); return }
+ if (title == "AI Core") { KayAiCoreHub(onSelect); return }
  val context=LocalContext.current
  val prefs=remember { context.getSharedPreferences("kayai_feature_data",0) }
  var input by remember(title) { mutableStateOf("") }
