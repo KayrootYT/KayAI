@@ -277,8 +277,27 @@ internal fun KayAiFeatureScreen(title:String) {
    }
    "Upgrade" -> Text("KayAI is currently a free development build. No Play Billing or payment processing is configured; this page will not request payment.",color=MaterialTheme.colorScheme.onSurfaceVariant)
    "Notifications" -> {
-    Text("Manage KayAI notification permission and channels in Android settings.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-    Button(onClick={launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName),"Notification settings opened.")}){Text("Open notification settings")}
+    var events by remember { mutableStateOf(com.kayai.assistant.notifications.NotificationEventStore.all(context)) }
+    val enabled = remember { mutableStateOf(com.kayai.assistant.notifications.NotificationEventStore.isAccessEnabled(context)) }
+    Text("Maya-style notification awareness, implemented locally in KayAI. For privacy, KayAI records app name and time only; it does not save notification message text, OTPs or previews.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant),shape=RoundedCornerShape(18.dp)) {
+     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+      Text(if(enabled.value) "Notification access enabled" else "Notification access not enabled",fontWeight=FontWeight.SemiBold)
+      Text(if(enabled.value) "KayAI can now observe notification events without storing their content." else "Enable KayAI in Android's Notification access screen. Android requires you to grant this manually.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Button(onClick={launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),"Android notification access settings opened.");enabled.value=com.kayai.assistant.notifications.NotificationEventStore.isAccessEnabled(context)}) { Text("Manage notification access") }
+      OutlinedButton(onClick={enabled.value=com.kayai.assistant.notifications.NotificationEventStore.isAccessEnabled(context);events=com.kayai.assistant.notifications.NotificationEventStore.all(context)}) { Text("Refresh status") }
+     }
+    }
+    Text("Recent notification activity",fontWeight=FontWeight.SemiBold)
+    if(events.isEmpty()) Text("No notification events recorded yet.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    events.forEach { event ->
+     Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) { Text(event.appLabel,fontWeight=FontWeight.Medium);Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(event.postedAt)),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+      Text(event.category,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+     }
+     HorizontalDivider()
+    }
+    OutlinedButton(onClick={com.kayai.assistant.notifications.NotificationEventStore.clear(context);events=emptyList()}) { Text("Clear activity history") }
    }
    else -> Text("Select a menu item.",color=MaterialTheme.colorScheme.onSurfaceVariant)
   }
