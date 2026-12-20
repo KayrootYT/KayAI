@@ -22,12 +22,12 @@ import com.kayai.assistant.PhoneActionDispatcher
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.security.SecureSecretStore
 import java.io.File
-import com.kayai.assistant.ai.FeatureAiService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
