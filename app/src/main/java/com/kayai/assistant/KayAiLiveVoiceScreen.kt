@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -57,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.GeminiTurn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -199,6 +202,7 @@ private class LiveVoiceEngine(
     private var waitingForAnswer = false
     private var latestTranscript = ""
     private var latestResponse = ""
+    private var answerJob: Job? = null
 
     fun start() {
         if (released.get() || started) return
@@ -284,8 +288,12 @@ private class LiveVoiceEngine(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+            if (Build.VERSION.SDK_INT >= 34) {
+                putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+                putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN"))
+            }
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
         runCatching { recognizer?.startListening(request) }.onFailure {
@@ -299,7 +307,8 @@ private class LiveVoiceEngine(
         latestTranscript = text
         history += GeminiTurn("user", text)
         onState(LiveVoiceUiState(LiveVoicePhase.THINKING, text, latestResponse))
-        scope.launch {
+        answerJob?.cancel()
+        answerJob = scope.launch {
             try {
                 val response = FeatureAiService.generateConversationResponse(context, history.toList())
                 latestResponse = response
@@ -312,6 +321,8 @@ private class LiveVoiceEngine(
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 waitingForAnswer = false
                 onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, failure.message ?: "KayAI could not answer. Check your AI provider in Settings."))
@@ -323,6 +334,8 @@ private class LiveVoiceEngine(
     fun interruptAndListen() {
         if (released.get()) return
         tts?.stop()
+        answerJob?.cancel()
+        answerJob = null
         waitingForAnswer = false
         runCatching { recognizer?.cancel() }
         listening = false
@@ -334,6 +347,8 @@ private class LiveVoiceEngine(
     fun stop() {
         started = false
         waitingForAnswer = false
+        answerJob?.cancel()
+        answerJob = null
         runCatching { recognizer?.cancel() }
         tts?.stop()
         listening = false
