@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.kayai.assistant"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.0"
@@ -83,6 +83,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    // On-device multilingual Kokoro neural TTS runtime (Apache-2.0).
+    implementation("com.google.mediapipe:tasks-audio:1.4.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")

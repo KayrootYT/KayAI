@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.voice.KayAiNeuralVoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -195,6 +196,7 @@ private class LiveVoiceEngine(
     private var latestTranscript = ""
     private var latestResponse = ""
     private var answerJob: Job? = null
+    private var neuralSpeechJob: Job? = null
 
     fun start() {
         if (released.get() || started) return
@@ -321,11 +323,8 @@ private class LiveVoiceEngine(
             history += GeminiTurn("user", text)
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
-            if (ttsReady) {
-                isSpeaking = true
-                onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
-                tts?.speak(phoneAction.message, TextToSpeech.QUEUE_FLUSH, null, "kayai-phone-action-" + System.currentTimeMillis())
-                startListening()
+            if (ttsReady || KayAiNeuralVoice.isModelInstalled(context)) {
+                speakReply(phoneAction.message)
             } else {
                 onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                 startListening()
@@ -340,24 +339,8 @@ private class LiveVoiceEngine(
                 latestResponse = response
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
-                if (started && ttsReady) {
-                    isSpeaking = true
-                    onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
-                    val voicePrefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-                    val voiceLanguage = voicePrefs.getString("language", "hinglish")
-                    val locale = when (voiceLanguage) {
-                        "hindi" -> Locale("hi", "IN")
-                        "adaptive" -> if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                        else -> Locale("en", "IN")
-                    }
-                    val languageResult = tts?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                    if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        tts?.setLanguage(Locale.getDefault())
-                        onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Selected voice language is not installed. Install speech data in Android settings."))
-                    }
-                    tts?.setSpeechRate(voicePrefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
-                    tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
-                    startListening()
+                if (started && (ttsReady || KayAiNeuralVoice.isModelInstalled(context))) {
+                    speakReply(response)
                 } else if (started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
@@ -369,6 +352,54 @@ private class LiveVoiceEngine(
                 onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, failure.message ?: "KayAI could not answer. Check your AI provider in Settings."))
                 handler.postDelayed({ if (started) startListening() }, 1600)
             }
+        }
+    }
+
+    private fun speakReply(message: String) {
+        if (!started || message.isBlank()) return
+        isSpeaking = true
+        onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
+        if (KayAiNeuralVoice.isModelInstalled(context)) {
+            neuralSpeechJob?.cancel()
+            neuralSpeechJob = scope.launch {
+                try {
+                    val prefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                    val language = prefs.getString("language", "hinglish")
+                    val isHindi = language == "hindi" || message.any { it.code in 0x0900..0x097F }
+                    KayAiNeuralVoice.speakPreview(
+                        context,
+                        message.take(500),
+                        isHindi,
+                        prefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)
+                    )
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    if (started && ttsReady) {
+                        val prefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+                        val locale = if (message.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+                        tts?.setLanguage(locale)
+                        tts?.setSpeechRate(prefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
+                        tts?.speak(message.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-fallback-" + System.currentTimeMillis())
+                        return@launch
+                    }
+                    isSpeaking = false
+                    onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Neural voice failed: " + (failure.message ?: "unknown error")))
+                    if (started) handler.postDelayed({ startListening() }, 900)
+                    return@launch
+                }
+                if (started && isSpeaking) {
+                    isSpeaking = false
+                    onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
+                    startListening()
+                }
+            }
+        } else {
+            val prefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+            val locale = if (message.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
+            tts?.setLanguage(locale)
+            tts?.setSpeechRate(prefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
+            tts?.speak(message.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
         }
     }
 
@@ -386,6 +417,8 @@ private class LiveVoiceEngine(
 
     private fun stopCurrentSpeech() {
         isSpeaking = false
+        neuralSpeechJob?.cancel()
+        neuralSpeechJob = null
         runCatching { tts?.stop() }
     }
 

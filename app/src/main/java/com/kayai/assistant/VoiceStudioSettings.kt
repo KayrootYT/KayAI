@@ -1,6 +1,7 @@
 package com.kayai.assistant
 
 import android.speech.tts.TextToSpeech
+import android.app.DownloadManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,15 +26,20 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.kayai.assistant.voice.KayAiNeuralVoice
 
 private object KayAiVoiceProfile {
     const val PREFS = "kayai_voice_studio"
@@ -59,6 +66,44 @@ internal fun VoiceStudioSettings() {
     var menuOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    var modelDownloadId by remember {
+        val savedId = prefs.getLong("kokoro_download_id", -1L)
+        mutableStateOf(if (savedId > 0L) savedId else null)
+    }
+    var modelProgress by remember { mutableStateOf(0) }
+    var neuralStatus by remember { mutableStateOf(KayAiNeuralVoice.statusLabel(context)) }
+    var neuralPreviewBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(modelDownloadId) {
+        val id = modelDownloadId ?: return@LaunchedEffect
+        while (true) {
+            val state = KayAiNeuralVoice.queryDownload(context, id)
+            if (state == null) {
+                neuralStatus = KayAiNeuralVoice.statusLabel(context)
+                break
+            }
+            modelProgress = state.percent
+            when (state.status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    neuralStatus = if (KayAiNeuralVoice.isModelInstalled(context)) "Neural voice model installed successfully." else "Download finished but model file is incomplete. Please retry."
+                    prefs.edit().remove("kokoro_download_id").apply()
+                    modelDownloadId = null
+                    break
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    neuralStatus = "Model download failed (code " + state.reason + "). Please retry."
+                    prefs.edit().remove("kokoro_download_id").apply()
+                    modelDownloadId = null
+                    break
+                }
+                else -> {
+                    neuralStatus = "Downloading Kokoro neural voice model: " + state.percent + "%"
+                    delay(900)
+                }
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         val engine = TextToSpeech(context) { result ->
@@ -80,6 +125,47 @@ internal fun VoiceStudioSettings() {
                 Text(" KayAI Voice Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             Text("KayAI uses Android's installed speech engine for voice output. No third-party voice API or external voice key is used.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.HorizontalDivider()
+            Text("KayAI Neural Voice Engine", fontWeight = FontWeight.SemiBold)
+            Text("Kokoro multilingual neural TTS • Hindi + English • on-device after model download. Model size is about 295 MB; first download needs internet. The model is separate from the APK.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(neuralStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (modelDownloadId != null) {
+                LinearProgressIndicator(progress = modelProgress / 100f, modifier = Modifier.fillMaxWidth())
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    runCatching {
+                        val id = KayAiNeuralVoice.startModelDownload(context)
+                        modelDownloadId = id
+                        modelProgress = 0
+                        prefs.edit().putLong("kokoro_download_id", id).apply()
+                        neuralStatus = "Download queued. Android will show download progress."
+                    }.onFailure { neuralStatus = it.message ?: "Could not start model download." }
+                }, enabled = modelDownloadId == null && !KayAiNeuralVoice.isModelInstalled(context)) {
+                    Text(if (KayAiNeuralVoice.isModelInstalled(context)) "Model installed" else "Download neural model")
+                }
+                OutlinedButton(onClick = {
+                    if (!KayAiNeuralVoice.isModelInstalled(context)) {
+                        neuralStatus = "Download the neural model before testing."
+                    } else if (!neuralPreviewBusy) {
+                        neuralPreviewBusy = true
+                        neuralStatus = "Generating neural voice preview on this phone…"
+                        coroutineScope.launch {
+                            try {
+                                val sample = if (language == "hindi") "नमस्ते! मैं KayAI हूँ। बताइए, आज मैं आपकी क्या मदद कर सकती हूँ?" else "Namaste! Main KayAI hoon. Aaj kya help chahiye? Chalo, shuru karte hain!"
+                                KayAiNeuralVoice.speakPreview(context, sample, language == "hindi", speed)
+                                neuralStatus = "Neural voice preview completed."
+                            } catch (failure: Exception) {
+                                neuralStatus = "Neural preview error: " + (failure.message ?: "unknown error")
+                            } finally {
+                                neuralPreviewBusy = false
+                            }
+                        }
+                    }
+                }, enabled = KayAiNeuralVoice.isModelInstalled(context) && !neuralPreviewBusy) {
+                    Text(if (neuralPreviewBusy) "Playing…" else "Test neural voice")
+                }
+            }
             Text("Voice character", fontWeight = FontWeight.SemiBold)
             androidx.compose.foundation.layout.Box {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
