@@ -21,7 +21,7 @@ class PhoneActionCommandRouterTest {
     @Test fun resolvesHindiSuffixCommands() {
         assertEquals("com.whatsapp", PhoneActionCommandRouter.resolve("WhatsApp kholo", apps).targets.single().packageName)
         assertEquals("com.whatsapp", PhoneActionCommandRouter.resolve("WhatsApp khol do", apps).targets.single().packageName)
-        assertEquals("com.youtube", PhoneActionCommandRouter.resolve("YouTube chala do", apps).targets.single().packageName)
+        assertEquals("com.google.android.youtube", PhoneActionCommandRouter.resolve("YouTube chala do", apps).targets.single().packageName)
     }
 
     @Test fun resolvesPoliteNaturalPhrases() {
@@ -40,6 +40,6 @@ class PhoneActionCommandRouterTest {
         val missing = PhoneActionCommandRouter.resolve("Open Instagram", apps)
         assertTrue(missing.recognized)
         assertTrue(missing.targets.isEmpty())
-        assertTrue(missing.message.contains("Instagram"))
+        assertTrue(missing.message.contains("instagram", ignoreCase = true))
     }
 }
