@@ -62,6 +62,13 @@ The exact visible Tools categories should be permission-aware and hide unsupport
 The current GitHub client contains only the first Compose shell. This matrix is the target map for the next implementation phases; all feature rows remain **not implemented** until verified in code and tests.
 
 
+## Phone Actions v1 (2026-12-20)
+
+- Added a drawer entry for **Phone Actions**. The screen enumerates launcher-visible installed apps and opens the selected app using its Android launch intent.
+- Added direct links to Android Settings and KayAI app settings, plus HTTPS-only URL opening through the user's browser.
+- This is an explicit, user-triggered intent bridge only. It does not read screen contents, use Accessibility, send messages, tap controls, or perform destructive actions. Those require separate opt-in, preview and confirmation workflows.
+- Launcher app visibility is declared with a narrow queries intent filter. Build and Android 16 device verification are pending until CI completes.
+
 ## Verified implementation updates (2026-12-19)
 
 - **AI provider routing:** initial direct BYOK adapters are implemented for Gemini and nine OpenAI-compatible providers. Keys are stored with the Android Keystore-backed secret store. Settings can make a real test request. Unit tests cover provider IDs and endpoint metadata. GitHub Actions run #62 passed for the provider/memory/rules code present at that commit; later commits require their own build verification.
