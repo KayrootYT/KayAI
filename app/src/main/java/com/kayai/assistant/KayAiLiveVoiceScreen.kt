@@ -309,8 +309,23 @@ private class LiveVoiceEngine(
         if (!started || waitingForAnswer) return
         waitingForAnswer = true
         latestTranscript = text
-        history += GeminiTurn("user", text)
         onState(LiveVoiceUiState(LiveVoicePhase.THINKING, text, latestResponse))
+        val phoneAction = PhoneActionDispatcher.execute(context, text)
+        if (phoneAction.handled) {
+            latestResponse = phoneAction.message
+            history += GeminiTurn("user", text)
+            history += GeminiTurn("model", phoneAction.message)
+            waitingForAnswer = false
+            if (ttsReady) {
+                onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
+                tts?.speak(phoneAction.message, TextToSpeech.QUEUE_FLUSH, null, "kayai-phone-action-" + System.currentTimeMillis())
+            } else {
+                onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
+                startListening()
+            }
+            return
+        }
+        history += GeminiTurn("user", text)
         answerJob?.cancel()
         answerJob = scope.launch {
             try {

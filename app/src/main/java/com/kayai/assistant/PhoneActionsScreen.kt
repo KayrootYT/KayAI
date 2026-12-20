@@ -52,11 +52,11 @@ internal fun PhoneActionsScreen() {
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Phone Actions", style = MaterialTheme.typography.headlineSmall)
-        Text("KayAI can open apps and Android settings through official intents. It will not silently tap, send messages, delete data or change protected settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("You do not need to open this screen to use phone commands. Just say “WhatsApp kholo” in Chat or Live Voice. This screen is an optional manual app list. KayAI will not silently tap, send messages, delete data or change protected settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ask KayAI to open an app", style = MaterialTheme.typography.titleMedium)
-                Text("Try “Open WhatsApp” or “WhatsApp kholo”. KayAI will ask you to confirm before opening it.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("You can also say “Open WhatsApp”, “WhatsApp kholo” or “YouTube chala do” directly in Chat or Live Voice; matched app-launch commands open immediately.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = command,
                     onValueChange = { command = it.take(120) },
