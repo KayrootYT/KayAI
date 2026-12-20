@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Remove any API key left by the retired third-party voice integration.
         runCatching { SecureSecretStore(this).remove("elevenlabs.api_key") }
+        getSharedPreferences("kayai_voice_studio", MODE_PRIVATE).edit().remove("elevenlabs_voice_id").apply()
         setContent { KayAiApp() }
     }
 }
