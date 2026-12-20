@@ -182,6 +182,8 @@ private fun KayAiApp() {
                     when (selected) {
                         "Home" -> { featureDestination = null; destination = Destination.HOME }
                         "Settings" -> { featureDestination = null; destination = Destination.SETTINGS }
+                        "Memory" -> { featureDestination = null; destination = Destination.MEMORY }
+                        "Chat" -> { featureDestination = null; destination = Destination.CHAT }
                         else -> featureDestination = selected
                     }
                 }
@@ -223,7 +225,14 @@ private fun KayAiApp() {
                 onMenuClick = { navigationScope.launch { drawerState.open() } },
                 onNotificationsClick = { featureDestination = "Notifications" })
             if (featureDestination != null) {
-                KayAiFeatureScreen(featureDestination!!)
+                KayAiFeatureScreen(featureDestination!!) { selected ->
+                    when (selected) {
+                        "MEMORY" -> { featureDestination = null; destination = Destination.MEMORY }
+                        "CHAT" -> { featureDestination = null; destination = Destination.CHAT }
+                        "SETTINGS" -> { featureDestination = null; destination = Destination.SETTINGS }
+                        else -> featureDestination = selected.lowercase().replaceFirstChar { it.uppercase() }
+                    }
+                }
             } else when (destination) {
                 Destination.HOME -> HomeScreen(
                     providerConfigured = providerConfigured,
@@ -527,8 +536,16 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
                 val key = secrets.get(secretName)
                     ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
-                val assistantRules = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
-                    .getString("assistant_rules", "").orEmpty().trim().take(3_000)
+                val featurePrefs = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
+                val assistantRules = buildString {
+                    append(featurePrefs.getString("assistant_rules", "").orEmpty().trim().take(3_000))
+                    append("\\n[CHARACTER / RESPONSE STYLE]\\n")
+                    append(featurePrefs.getString("character_profile", "Warm, natural, confident Hindi-English assistant.").orEmpty().trim().take(2_000))
+                    append("\\n[SOUL / CORE VALUES]\\n")
+                    append(featurePrefs.getString("soul_profile", "Be honest, helpful, respect privacy, and ask before sensitive actions.").orEmpty().trim().take(2_000))
+                    append("\\n[USER-DEFINED SKILLS]\\n")
+                    append(featurePrefs.getString("skills_profile", "").orEmpty().trim().take(3_000))
+                }.take(8_000)
                 val savedMemories = MemoryStore(context).all().takeLast(30)
                     .joinToString("\n") { "• " + it.take(300) }.take(2_500)
                 val history = messages.takeLast(20).map { message ->
