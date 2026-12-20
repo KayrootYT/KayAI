@@ -353,7 +353,16 @@ private class LiveVoiceEngine(
                         val voiceId = voicePrefs.getString("elevenlabs_voice_id", ElevenLabsVoice.VOICE_ID)
                             ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{5,80}")) } ?: ElevenLabsVoice.VOICE_ID
                         val voiceSpeed = voicePrefs.getFloat("speed", 1f).toDouble()
-                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500), voiceId, voiceSpeed)
+                        val voiceMode = voicePrefs.getString("mode", "CHULBULI")
+                        val (voiceStyle, voiceStability) = when (voiceMode) {
+                            "SWEET" -> 0.28 to 0.55
+                            "CALM" -> 0.12 to 0.72
+                            "ENERGETIC" -> 0.72 to 0.28
+                            "PROFESSIONAL" -> 0.18 to 0.68
+                            "CUSTOM" -> 0.40 to 0.48
+                            else -> 0.55 to 0.35
+                        }
+                        val audio = ElevenLabsVoice.synthesize(elevenKey, response.take(2500), voiceId, voiceSpeed, voiceStyle, voiceStability)
                         val audioFile = withContext(Dispatchers.IO) {
                             File(context.cacheDir, "kayai-elevenlabs-" + System.currentTimeMillis() + ".mp3").apply { writeBytes(audio) }
                         }
