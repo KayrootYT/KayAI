@@ -120,26 +120,16 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
             Text("KAYAI LIVE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(
-                Modifier.size(204.dp).scale(pulseScale).background(
-                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.40f), MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), Color.Transparent)
-                    ),
-                    shape = CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    modifier = Modifier.size(142.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 24.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Mic, contentDescription = "KayAI Live Voice", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(54.dp))
-                    }
-                }
-            }
+            KayAiAvatar(
+                mood = when (ui.phase) {
+                    LiveVoicePhase.LISTENING -> KayAiAvatarMood.LISTENING
+                    LiveVoicePhase.THINKING -> KayAiAvatarMood.THINKING
+                    LiveVoicePhase.SPEAKING -> KayAiAvatarMood.SPEAKING
+                    LiveVoicePhase.ERROR -> KayAiAvatarMood.ERROR
+                    LiveVoicePhase.READY -> KayAiAvatarMood.IDLE
+                },
+                modifier = Modifier.size(250.dp)
+            )
             Text(
                 when (ui.phase) {
                     LiveVoicePhase.READY -> "Ready to talk"
@@ -152,7 +142,7 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Speak naturally in Hindi or English. KayAI will reply aloud. Tap the mic to interrupt a spoken reply.",
+                "Bolo, main sun rahi hoon. बोलते समय “रुको” या “मेरी बात सुनो” कहकर मुझे बीच में रोक सकते हो.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -204,6 +194,7 @@ private class LiveVoiceEngine(
     private var started = false
     private var listening = false
     private var waitingForAnswer = false
+    private var isSpeaking = false
     private var latestTranscript = ""
     private var latestResponse = ""
     private var answerJob: Job? = null
@@ -228,7 +219,8 @@ private class LiveVoiceEngine(
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
                     handler.post {
-                        if (started && !released.get()) {
+                        if (started && !released.get() && isSpeaking) {
+                            isSpeaking = false
                             onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                             startListening()
                         }
@@ -236,7 +228,12 @@ private class LiveVoiceEngine(
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    handler.post { if (started) startListening() }
+                    handler.post {
+                        if (started && isSpeaking) {
+                            isSpeaking = false
+                            startListening()
+                        }
+                    }
                 }
             })
         }
@@ -251,7 +248,7 @@ private class LiveVoiceEngine(
             speech.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     listening = true
-                    onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
+                    if (!isSpeaking) onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -270,13 +267,24 @@ private class LiveVoiceEngine(
                 override fun onResults(results: Bundle?) {
                     listening = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                    if (text.isNotBlank()) answer(text) else if (started) handler.postDelayed({ startListening() }, 300)
+                    if (text.isNotBlank()) {
+                        if (isStopCommand(text)) {
+                            interruptAndListen()
+                        } else {
+                            if (isSpeaking) stopCurrentSpeech()
+                            answer(text)
+                        }
+                    } else if (started) handler.postDelayed({ startListening() }, 300)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (partial.isNotBlank()) {
-                        latestTranscript = partial
-                        onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, partial, latestResponse))
+                        if (isSpeaking && isStopCommand(partial)) {
+                            interruptAndListen()
+                        } else if (!isSpeaking) {
+                            latestTranscript = partial
+                            onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, partial, latestResponse))
+                        }
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -317,8 +325,10 @@ private class LiveVoiceEngine(
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
             if (ttsReady) {
+                isSpeaking = true
                 onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
                 tts?.speak(phoneAction.message, TextToSpeech.QUEUE_FLUSH, null, "kayai-phone-action-" + System.currentTimeMillis())
+                startListening()
             } else {
                 onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                 startListening()
@@ -351,7 +361,11 @@ private class LiveVoiceEngine(
                             elevenPlayer = MediaPlayer().apply {
                                 setDataSource(audioFile.absolutePath)
                                 setOnPreparedListener { player ->
-                                    if (started && !released.get()) player.start() else {
+                                    if (started && !released.get()) {
+                                        isSpeaking = true
+                                        player.start()
+                                        startListening()
+                                    } else {
                                         runCatching { player.release() }
                                         audioFile.delete()
                                     }
@@ -361,7 +375,8 @@ private class LiveVoiceEngine(
                                     audioFile.delete()
                                     if (elevenPlayer === player) elevenPlayer = null
                                     handler.post {
-                                        if (started && !released.get()) {
+                                        if (started && !released.get() && isSpeaking) {
+                                            isSpeaking = false
                                             onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                                             startListening()
                                         }
@@ -373,6 +388,7 @@ private class LiveVoiceEngine(
                                     if (elevenPlayer === player) elevenPlayer = null
                                     handler.post {
                                         if (started && !released.get()) {
+                                            isSpeaking = false
                                             onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "ElevenLabs playback failed. Check connection or remove the ElevenLabs key to use Android voice."))
                                             startListening()
                                         }
@@ -390,9 +406,11 @@ private class LiveVoiceEngine(
                     }
                 }
                 if (!elevenPlayed && started && ttsReady) {
+                    isSpeaking = true
                     onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
                     tts?.language = if (response.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
                     tts?.speak(response.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
+                    startListening()
                 } else if (!elevenPlayed && started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
@@ -407,10 +425,22 @@ private class LiveVoiceEngine(
         }
     }
 
+    private fun isStopCommand(text: String): Boolean {
+        val value = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val phrases = listOf("stop", "stop talking", "be quiet", "wait", "ruko", "ruk jao", "bas karo", "chup", "chup ho jao", "meri baat suno", "suno meri baat", "meri suno", "ek minute", "listen to me")
+        return phrases.any { value == it || value.startsWith("$it ") }
+    }
+
+    private fun stopCurrentSpeech() {
+        isSpeaking = false
+        runCatching { tts?.stop() }
+        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
+        elevenPlayer = null
+    }
+
     fun interruptAndListen() {
         if (released.get()) return
-        tts?.stop()
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
+        stopCurrentSpeech()
         answerJob?.cancel()
         answerJob = null
         waitingForAnswer = false
@@ -427,8 +457,7 @@ private class LiveVoiceEngine(
         answerJob?.cancel()
         answerJob = null
         runCatching { recognizer?.cancel() }
-        tts?.stop()
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
+        stopCurrentSpeech()
         listening = false
         onState(LiveVoiceUiState(phase = LiveVoicePhase.READY, transcript = latestTranscript, response = latestResponse))
     }
@@ -439,8 +468,7 @@ private class LiveVoiceEngine(
         handler.removeCallbacksAndMessages(null)
         runCatching { recognizer?.cancel(); recognizer?.destroy() }
         recognizer = null
-        tts?.stop()
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }; elevenPlayer = null
+        stopCurrentSpeech()
         tts?.shutdown()
         tts = null
         scope.cancel()
