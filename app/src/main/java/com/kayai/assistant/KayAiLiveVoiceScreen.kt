@@ -383,7 +383,10 @@ private class LiveVoiceEngine(
                         tts?.speak(message.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-fallback-" + System.currentTimeMillis())
                         return@launch
                     }
+                    isSpeaking = false
                     onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Neural voice failed: " + (failure.message ?: "unknown error")))
+                    if (started) handler.postDelayed({ startListening() }, 900)
+                    return@launch
                 }
                 if (started && isSpeaking) {
                     isSpeaking = false
