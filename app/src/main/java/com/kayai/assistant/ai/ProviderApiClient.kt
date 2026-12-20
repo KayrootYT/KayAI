@@ -17,18 +17,20 @@ enum class AiProvider(
     val id: String,
     val title: String,
     val baseUrl: String,
-    val defaultModel: String
+    val defaultModel: String,
+    val freeTierNote: String? = null,
+    val keyUrl: String = ""
 ) {
     GEMINI("gemini", "Google Gemini", "", GeminiClient.DEFAULT_MODEL),
-    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini"),
-    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4.1-mini"),
-    DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
-    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-    TOGETHER("together", "Together AI", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
-    MISTRAL("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-small-latest"),
-    XAI("xai", "xAI", "https://api.x.ai/v1", "grok-3-mini"),
-    NVIDIA("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct"),
-    DEEPINFRA("deepinfra", "DeepInfra", "https://api.deepinfra.com/v1/openai", "meta-llama/Meta-Llama-3.1-8B-Instruct");
+    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini", null, "https://platform.openai.com/api-keys"),
+    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free", "Free model routing; 50 free requests/day on free variants for accounts below the credit threshold.", "https://openrouter.ai/keys"),
+    DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", null, "https://platform.deepseek.com/api_keys"),
+    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "Free developer tier with model-specific daily and per-minute limits.", "https://console.groq.com/keys"),
+    TOGETHER("together", "Together AI", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo", null, "https://api.together.ai/settings/api-keys"),
+    MISTRAL("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-small-latest", null, "https://console.mistral.ai/api-keys/"),
+    XAI("xai", "xAI", "https://api.x.ai/v1", "grok-3-mini", null, "https://console.x.ai/"),
+    NVIDIA("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-lightning-30b-a3b", "Free NVIDIA Developer prototyping access; per-model limits can apply.", "https://build.nvidia.com/"),
+    DEEPINFRA("deepinfra", "DeepInfra", "https://api.deepinfra.com/v1/openai", "meta-llama/Meta-Llama-3.1-8B-Instruct", null, "https://deepinfra.com/dash/api_keys");
 
     companion object {
         fun fromId(value: String?): AiProvider =
