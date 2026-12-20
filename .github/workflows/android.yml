@@ -52,7 +52,7 @@ jobs:
           echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "${GITHUB_ENV}"
           echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> "${GITHUB_ENV}"
           echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "${GITHUB_ENV}"
-      - name: Build signed release APK (retry transient repository throttling)
+      - name: Build signed release APK and run unit tests
         shell: bash
         run: |
           set -euo pipefail
@@ -67,7 +67,7 @@ jobs:
             fi
             sleep $((attempt * 30))
           done
-      - name: Upload signed release APK
+      - name: Upload signed release APK artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
@@ -76,81 +76,56 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  telegram-notify:
-    name: Telegram CI notification
+  telegram-release-apk:
+    name: Send only passing release APK to Telegram
     runs-on: ubuntu-latest
     needs: [debug-build]
-    if: always()
+    # No Telegram post on failed/cancelled builds or pull-request builds.
+    if: needs.debug-build.result == 'success' && github.ref == 'refs/heads/main'
     steps:
       - name: Download signed release APK
-        if: needs.debug-build.result == 'success' && github.ref == 'refs/heads/main'
         uses: actions/download-artifact@v4
         with:
           name: KayAI-release-apk
           path: ./dist
-
-      - name: Send build result and APK to Telegram channel
+      - name: Send APK file to Telegram (never a download link)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          BUILD_RESULT: ${{ needs.debug-build.result }}
-          REPOSITORY: ${{ github.repository }}
-          BRANCH: ${{ github.ref_name }}
-          COMMIT: ${{ github.sha }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RELEASE_BRANCH: ${{ github.ref == 'refs/heads/main' }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${TELEGRAM_BOT_TOKEN}" || -z "${TELEGRAM_CHAT_ID}" ]]; then
-            echo "::warning::Telegram notification skipped. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID repository Actions secrets."
-            exit 0
+          for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required repository Actions secret: ${name}"
+              exit 1
+            fi
+          done
+
+          APK_PATH="$(find ./dist -type f -name '*.apk' -print -quit)"
+          if [[ -z "${APK_PATH}" || ! -r "${APK_PATH}" ]]; then
+            echo "::error::PASS build has no readable APK artifact."
+            exit 1
           fi
 
-          case "${BUILD_RESULT}" in
-            success) STATUS="✅ BUILD SUCCESS" ;;
-            failure) STATUS="❌ BUILD FAILED" ;;
-            cancelled) STATUS="⚠️ BUILD CANCELLED" ;;
-            *) STATUS="ℹ️ BUILD ${BUILD_RESULT^^}" ;;
-          esac
-
-          MESSAGE="${STATUS}
-          Repository: ${REPOSITORY}
-          Branch: ${BRANCH}
-          Run: #${RUN_NUMBER}
-          Commit: ${COMMIT}
-          Details: ${RUN_URL}"
+          APK_BYTES="$(stat -c '%s' "${APK_PATH}")"
+          echo "Release APK size: ${APK_BYTES} bytes"
+          # Telegram's hosted Bot API sendDocument upload ceiling is 50 MB.
+          if (( APK_BYTES > 49000000 )); then
+            echo "::error::APK exceeds Telegram Bot API's 50 MB upload limit. No link or partial file was sent. A local Bot API server or a smaller ABI-specific APK is required."
+            exit 1
+          fi
 
           RESPONSE_FILE="$(mktemp)"
           trap 'rm -f "${RESPONSE_FILE}"' EXIT
-          if [[ "${BUILD_RESULT}" == "success" && "${RELEASE_BRANCH}" == "true" ]]; then
-            APK_PATH="$(find ./dist -type f -name '*.apk' -print -quit)"
-            if [[ -z "${APK_PATH}" || ! -r "${APK_PATH}" ]]; then
-              echo "::error::Build succeeded but no readable APK was found in the downloaded artifact."
-              echo "Downloaded artifact files:"
-              find ./dist -maxdepth 6 -type f -printf '%p (%s bytes)\\n' || true
-              exit 1
-            fi
-            echo "Uploading APK: ${APK_PATH} ($(stat -c '%s' "${APK_PATH}") bytes)"
-            HTTP_STATUS="$(curl --silent --show-error \
-              --output "${RESPONSE_FILE}" \
-              --write-out "%{http_code}" \
-              --request POST \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
-              --form "document=@${APK_PATH}" \
-              --form-string "caption=${MESSAGE} - KayAI signed release APK attached")"
-          else
-            HTTP_STATUS="$(curl --silent --show-error \
-              --output "${RESPONSE_FILE}" \
-              --write-out "%{http_code}" \
-              --request POST \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "text=${MESSAGE}" \
-              --data "disable_web_page_preview=true")"
-          fi
+          HTTP_STATUS="$(curl --silent --show-error \
+            --output "${RESPONSE_FILE}" \
+            --write-out "%{http_code}" \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+            --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+            --form "document=@${APK_PATH};type=application/vnd.android.package-archive" \
+            --form-string "caption=KayAI PASS build • signed release APK • Run #${GITHUB_RUN_NUMBER}")"
 
           echo "Telegram API HTTP status: ${HTTP_STATUS}"
           python3 - "${RESPONSE_FILE}" <<'PY'
@@ -161,8 +136,8 @@ jobs:
               print("Telegram API returned a non-JSON response.")
               raise SystemExit(1)
           if data.get("ok") is True:
-              result = data.get("result") or {}
-              print("Telegram accepted the notification. Message ID:", result.get("message_id", "not provided"))
+              document = (data.get("result") or {}).get("document") or {}
+              print("Telegram accepted the APK document. File size:", document.get("file_size", "unknown"))
           else:
               print("Telegram API error code:", data.get("error_code", "unknown"))
               print("Telegram API description:", data.get("description", "No description returned"))
