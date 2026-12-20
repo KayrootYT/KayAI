@@ -91,7 +91,7 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
                     putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN"))
                 }
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Build.VERSION.SDK_INT >= 34 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this@WakeWordService))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
@@ -259,7 +259,22 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onPartialResults(partialResults: android.os.Bundle?) {}
+    override fun onPartialResults(partialResults: android.os.Bundle?) {
+        if (stopped.get() || awaitingCommand || isSpeaking || pausedForResponse) return
+        val partial = partialResults
+            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
+            .orEmpty()
+            .trim()
+        if (partial.isNotBlank() && isWakePhrase(partial)) {
+            // Trigger as soon as the recognizer detects the wake phrase instead of
+            // waiting for the complete utterance timeout.
+            awaitingCommand = true
+            pausedForResponse = true
+            recognizer?.cancel()
+            speak("Yes, I'm listening. Go ahead.")
+        }
+    }
     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
 
     override fun onInit(status: Int) {
