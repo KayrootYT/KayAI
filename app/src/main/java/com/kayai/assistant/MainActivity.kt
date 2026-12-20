@@ -819,7 +819,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
                             android.net.Uri.parse(provider.keyUrl))
                         runCatching { context.startActivity(intent) }
-                            .onFailure { status = "Unable to open Google AI Studio: ${it.message}" }
+                            .onFailure { status = "Unable to open ${provider.title} key page: ${it.message}" }
                     }) { Text("Get ${provider.title} API key") }
                 }
                 OutlinedTextField(
