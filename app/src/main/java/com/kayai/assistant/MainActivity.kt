@@ -921,6 +921,6 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
         }
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. Speech recognition is restricted to Android's on-device recognizer; recognized questions are sent to the selected AI provider only after a wake phrase.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Chat history and manually added memory notes are stored locally. API keys use Android Keystore encryption. Wake-word listening is opt-in, uses a visible microphone foreground-service notification, and can be stopped at any time. KayAI prefers Android's on-device speech recognizer when available; otherwise the device's system speech service may process audio according to its own privacy settings. After a wake phrase, recognized commands are handled locally when supported or sent to your selected AI provider for a reply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
