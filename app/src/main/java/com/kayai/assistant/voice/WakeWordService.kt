@@ -24,6 +24,7 @@ import com.kayai.assistant.PhoneActionDispatcher
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.security.SecureSecretStore
+import com.kayai.assistant.voice.KayAiNeuralVoice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -163,22 +164,37 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
 
     private fun speakWithAndroidTts(message: String) {
+        val prefs = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
+        val language = prefs.getString("language", "hinglish")
+        val isHindi = language == "hindi" || message.any { it in '\u0900'..'\u097F' }
+        val speed = prefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)
+        if (KayAiNeuralVoice.isModelInstalled(this)) {
+            scope.launch {
+                try {
+                    KayAiNeuralVoice.speakPreview(this@WakeWordService, message.take(500), isHindi, speed)
+                    finishSpeech()
+                } catch (failure: Exception) {
+                    if (ttsReady) {
+                        val locale = if (isHindi) Locale("hi", "IN") else Locale("en", "IN")
+                        tts?.language = locale
+                        tts?.setSpeechRate(speed.coerceIn(0.7f, 1.2f))
+                        tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-fallback-" + System.currentTimeMillis())
+                    } else {
+                        finishSpeech()
+                    }
+                }
+            }
+            return
+        }
         if (!ttsReady) {
             isSpeaking = false
             pausedForResponse = false
             scheduleRestart()
             return
         }
-        val language = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-            .getString("language", "hinglish")
-        val speechLocale = when (language) {
-            "hindi" -> Locale("hi", "IN")
-            "adaptive" -> if (message.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
-            else -> if (message.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
-        }
+        val speechLocale = if (isHindi) Locale("hi", "IN") else Locale("en", "IN")
         tts?.language = speechLocale
-        val speed = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE).getFloat("speed", 1f).coerceIn(0.7f, 1.2f)
-        tts?.setSpeechRate(speed)
+        tts?.setSpeechRate(speed.coerceIn(0.7f, 1.2f))
         tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
