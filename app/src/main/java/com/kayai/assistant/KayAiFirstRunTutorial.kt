@@ -78,18 +78,6 @@ internal fun KayAiFirstRunTutorial(onFinished: () -> Unit) {
                 status = { Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(it, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }
             ),
             AccessStep(
-                title = "Cross-app assistance (Accessibility)",
-                purpose = "Optional. Enables KayAI to help with user-requested actions inside other apps. You must enable it manually in Android Settings. KayAI will disclose each action and require confirmation before sending or changing anything.",
-                kind = AccessKind.SETTINGS,
-                settingsAction = Settings.ACTION_ACCESSIBILITY_SETTINGS,
-                status = {
-                    val expected = android.content.ComponentName(it, com.kayai.assistant.accessibility.KayAiAccessibilityService::class.java).flattenToString()
-                    Settings.Secure.getString(it.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                        .orEmpty().split(':').any { service -> service.equals(expected, ignoreCase = true) }
-                },
-                notNeededText = "Optional — cross-app automation remains unavailable until enabled"
-            ),
-            AccessStep(
                 title = "Notification access",
                 purpose = "Optional notification awareness. Android asks you to enable KayAI manually; KayAI stores app/category/time only, not notification message text.",
                 kind = AccessKind.SETTINGS,
