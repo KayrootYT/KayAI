@@ -26,6 +26,10 @@ internal fun PhoneActionsScreen() {
     var query by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Choose an installed app or an Android settings page.") }
     var url by remember { mutableStateOf("https://") }
+    var command by remember { mutableStateOf("") }
+    var commandStatus by remember { mutableStateOf("") }
+    var commandMatches by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+    var pendingApp by remember { mutableStateOf<LaunchableApp?>(null) }
     val apps = remember {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
@@ -49,6 +53,40 @@ internal fun PhoneActionsScreen() {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Phone Actions", style = MaterialTheme.typography.headlineSmall)
         Text("KayAI can open apps and Android settings through official intents. It will not silently tap, send messages, delete data or change protected settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ask KayAI to open an app", style = MaterialTheme.typography.titleMedium)
+                Text("Try “Open WhatsApp” or “WhatsApp kholo”. KayAI will ask you to confirm before opening it.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it.take(120) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("App command") }
+                )
+                Button(
+                    onClick = {
+                        val result = PhoneActionCommandRouter.resolve(
+                            command,
+                            apps.map { InstalledAppTarget(it.label, it.packageName) }
+                        )
+                        commandStatus = result.message
+                        commandMatches = result.targets.map { LaunchableApp(it.label, it.packageName) }
+                        pendingApp = commandMatches.singleOrNull()
+                    },
+                    enabled = command.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Review action") }
+                if (commandStatus.isNotBlank()) {
+                    Text(commandStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                commandMatches.drop(1).forEach { candidate ->
+                    TextButton(onClick = { pendingApp = candidate }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Choose ${candidate.label}")
+                    }
+                }
+            }
+        }
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Android settings", style = MaterialTheme.typography.titleMedium)
@@ -88,5 +126,21 @@ internal fun PhoneActionsScreen() {
                 HorizontalDivider()
             }
         }
+    }
+    pendingApp?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingApp = null },
+            title = { Text("Open ${target.label}?") },
+            text = { Text("KayAI will launch this app. No message will be sent and no data will be changed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    openApp(target)
+                    pendingApp = null
+                    command = ""
+                    commandMatches = emptyList()
+                }) { Text("Open app") }
+            },
+            dismissButton = { TextButton(onClick = { pendingApp = null }) { Text("Cancel") } }
+        )
     }
 }
