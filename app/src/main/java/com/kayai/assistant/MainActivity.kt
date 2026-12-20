@@ -603,7 +603,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 TextButton(onClick = {
                     runCatching {
                         val launchIntent = context.packageManager.getLaunchIntentForPackage(target.packageName)
-                            ?: error("Android could not launch ${target.label}.")
+                            ?: throw IllegalStateException("Android could not launch ${target.label}.")
                         context.startActivity(launchIntent)
                         error = "Opened ${target.label}."
                     }.onFailure { error = it.message ?: "Could not open the selected app." }
