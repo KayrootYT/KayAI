@@ -12,6 +12,18 @@ internal object PhoneActionCommandRouter {
 
     fun resolve(command: String, installedApps: List<InstalledAppTarget>): Match {
         val normalized = command.trim().lowercase()
+            // Normalize common Hindi-script app names and action words from speech recognition.
+            .replace("व्हाट्सएप", "whatsapp")
+            .replace("व्हाट्स ऐप", "whatsapp")
+            .replace("यूट्यूब", "youtube")
+            .replace("क्रोम", "chrome")
+            .replace("इंस्टाग्राम", "instagram")
+            .replace("सेटिंग्स", "settings")
+            .replace("सेटिंग", "settings")
+            .replace("खोल दो", "khol do")
+            .replace("खोलो", "kholo")
+            .replace("चलाओ", "chalao")
+            .replace("चला दो", "chala do")
             .replace(Regex("[.!?,]+$"), "")
             .replace(Regex("\\s+"), " ")
         var phrase = normalized
