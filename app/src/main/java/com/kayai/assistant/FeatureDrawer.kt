@@ -47,7 +47,7 @@ private val drawerEntries = listOf(
  DrawerEntry("Documents","KAAM-KAAJ",Icons.Outlined.Description), DrawerEntry("Meri photos","KAAM-KAAJ",Icons.Outlined.PhotoLibrary),
  DrawerEntry("Website / Coding","KAAM-KAAJ",Icons.Outlined.Code), DrawerEntry("Terminal","KAAM-KAAJ",Icons.Outlined.Terminal),
  DrawerEntry("Games","KAAM-KAAJ",Icons.Outlined.SportsEsports), DrawerEntry("Browser","KAAM-KAAJ",Icons.Outlined.Language), DrawerEntry("Phone Actions","KAAM-KAAJ",Icons.Outlined.PhoneAndroid), DrawerEntry("WhatsApp","KAAM-KAAJ",Icons.Outlined.Chat),
- DrawerEntry("Accessibility","KAAM-KAAJ",Icons.Outlined.AccessibilityNew), DrawerEntry("Settings","SYSTEM",Icons.Outlined.Settings),
+ DrawerEntry("Accessibility","KAAM-KAAJ",Icons.Outlined.AccessibilityNew), DrawerEntry("Permissions & access","SYSTEM",Icons.Outlined.Security), DrawerEntry("Settings","SYSTEM",Icons.Outlined.Settings),
  DrawerEntry("KayAI rules","SYSTEM",Icons.Outlined.Policy), DrawerEntry("PC ⇄ Phone","SYSTEM",Icons.Outlined.SwapHoriz),
  DrawerEntry("Privacy Policy","AUR",Icons.Outlined.Lock), DrawerEntry("About","AUR",Icons.Outlined.Info),
  DrawerEntry("Upgrade","AUR",Icons.Outlined.Star), DrawerEntry("Notifications","AUR",Icons.Outlined.Notifications)
