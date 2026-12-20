@@ -20,6 +20,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,8 +59,8 @@ internal fun ElevenLabsVoiceSettings(secrets: SecureSecretStore) {
                 Text(if (saved) "Saved" else "Not set", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
-                "Live Voice can use ElevenLabs for spoken replies. Voice: " + ElevenLabsVoice.VOICE_NAME +
-                    ". Your key is encrypted with Android Keystore and stored only on this phone.",
+                "Live Voice uses this voice for spoken replies when the key and voice are available. Voice: " + ElevenLabsVoice.VOICE_NAME +
+                    ". Save the key on this phone, then run Test Hindi voice to verify actual Hindi audio generation. The key is encrypted with Android Keystore and stored only on this phone.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -106,6 +108,32 @@ internal fun ElevenLabsVoiceSettings(secrets: SecureSecretStore) {
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Text("Test API")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            status = "Generating a short Hindi voice sample…"
+                            try {
+                                val candidate = apiKey.trim().ifBlank { secrets.get(ElevenLabsVoice.SECRET_NAME).orEmpty() }
+                                check(candidate.isNotBlank()) { "Enter or save your ElevenLabs API key first." }
+                                val sample = withContext(Dispatchers.IO) {
+                                    ElevenLabsVoice.synthesize(candidate, "नमस्ते! मैं KayAI हूँ। अब मैं आपसे हिंदी में बात कर सकती हूँ।")
+                                }
+                                check(sample.size > 1024) { "ElevenLabs returned an unexpectedly small audio file." }
+                                status = "Hindi voice synthesis successful. ${sample.size / 1024} KB audio generated using ${ElevenLabsVoice.VOICE_NAME}. This confirms the key, voice ID and Hindi synthesis endpoint work."
+                            } catch (failure: Exception) {
+                                status = failure.message ?: "Hindi voice synthesis failed. Check the key, voice access and ElevenLabs credits."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy && (apiKey.isNotBlank() || saved)
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Test Hindi voice")
                 }
             }
             if (saved) {
