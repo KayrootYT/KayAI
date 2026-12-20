@@ -52,13 +52,13 @@ jobs:
           echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "${GITHUB_ENV}"
           echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> "${GITHUB_ENV}"
           echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "${GITHUB_ENV}"
-      - name: Build debug APK (retry transient repository throttling)
+      - name: Build signed release APK (retry transient repository throttling)
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
             echo "Gradle build attempt ${attempt}/3"
-            if gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --max-workers=2; then
+            if gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon --max-workers=2; then
               exit 0
             fi
             if [ "${attempt}" -eq 3 ]; then
@@ -67,11 +67,11 @@ jobs:
             fi
             sleep $((attempt * 30))
           done
-      - name: Upload debug APK
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: KayAI-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: KayAI-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -81,11 +81,11 @@ jobs:
     needs: [debug-build]
     if: always()
     steps:
-      - name: Download debug APK
+      - name: Download signed release APK
         if: needs.debug-build.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: KayAI-debug-apk
+          name: KayAI-release-apk
           path: ./dist
 
       - name: Send build result and APK to Telegram channel
@@ -138,7 +138,7 @@ jobs:
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
               --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
               --form "document=@${APK_PATH}" \
-              --form-string "caption=${MESSAGE} - KayAI permanently signed debug APK attached")"
+              --form-string "caption=${MESSAGE} - KayAI signed release APK attached")"
           else
             HTTP_STATUS="$(curl --silent --show-error \
               --output "${RESPONSE_FILE}" \
