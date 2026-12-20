@@ -496,11 +496,32 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
+    var pendingLaunch by remember { mutableStateOf<InstalledAppTarget?>(null) }
+    val launchableApps = remember {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+            .mapNotNull { info ->
+                val activity = info.activityInfo ?: return@mapNotNull null
+                InstalledAppTarget(info.loadLabel(context.packageManager).toString(), activity.packageName)
+            }.distinctBy { it.packageName }
+    }
     val scope = rememberCoroutineScope()
 
     fun sendPrompt(prompt: String, speakReply: Boolean) {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty() || busy) return
+        val actionMatch = PhoneActionCommandRouter.resolve(cleanPrompt, launchableApps)
+        if (actionMatch.targets.isNotEmpty()) {
+            if (actionMatch.targets.size == 1) {
+                pendingLaunch = actionMatch.targets.single()
+                draft = ""
+                error = actionMatch.message
+            } else {
+                error = "Multiple apps matched. Open Phone Actions and choose the exact app."
+            }
+            return
+        }
         draft = ""
         error = null
         val userMessage = ChatMessage(System.currentTimeMillis(), cleanPrompt, true)
@@ -571,6 +592,26 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
     LaunchedEffect(Unit) {
         messages.clear()
         messages.addAll(store.load().map { ChatMessage(it.id, it.text, it.fromUser) })
+    }
+
+    pendingLaunch?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingLaunch = null },
+            title = { Text("Open ${target.label}?") },
+            text = { Text("You asked KayAI to open this app. Confirm to launch it. KayAI will not send messages or change app data.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val launchIntent = context.packageManager.getLaunchIntentForPackage(target.packageName)
+                            ?: error("Android could not launch ${target.label}.")
+                        context.startActivity(launchIntent)
+                        error = "Opened ${target.label}."
+                    }.onFailure { error = it.message ?: "Could not open the selected app." }
+                    pendingLaunch = null
+                }) { Text("Open app") }
+            },
+            dismissButton = { TextButton(onClick = { pendingLaunch = null }) { Text("Cancel") } }
+        )
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
