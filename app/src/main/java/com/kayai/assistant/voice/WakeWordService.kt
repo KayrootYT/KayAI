@@ -24,7 +24,6 @@ import com.kayai.assistant.PhoneActionDispatcher
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.security.SecureSecretStore
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -387,10 +386,6 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         recognizer = null
         stopBargeInMonitor()
         tts?.stop()
-        runCatching { elevenPlayer?.stop(); elevenPlayer?.release() }
-        elevenPlayer = null
-        activeAudioFile?.delete()
-        activeAudioFile = null
         tts?.shutdown()
         tts = null
         if (wakeLock?.isHeld == true) wakeLock?.release()
