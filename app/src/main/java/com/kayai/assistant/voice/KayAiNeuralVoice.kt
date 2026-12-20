@@ -24,8 +24,8 @@ import java.io.File
  *
  * Model weights are downloaded separately (never bundled into the APK).
  * The Kokoro weights and MediaPipe runtime are Apache-2.0; this is not a
- * KayAI-trained voice model. A later phase will add Hinglish text routing
- * and connect the streaming path to Live Voice and WakeWordService.
+ * KayAI-trained voice model. Mixed Hindi/English text is synthesized in
+ * script-aware segments so each language uses its matching Kokoro voice.
  */
 object KayAiNeuralVoice {
     const val MODEL_FILE = "kokoro_int8_gpu_fp16.litertlm"
@@ -90,29 +90,46 @@ object KayAiNeuralVoice {
         speakingRate: Float
     ) = withContext(Dispatchers.IO) {
         check(isModelInstalled(context)) { "Neural voice model is not installed. Download it first." }
-        val voiceId = if (hindi) "hf_alpha" else "af_heart"
+        val parts = splitByScript(text.take(500), hindi)
+        check(parts.isNotEmpty()) { "There is no text to speak." }
+        val defaultVoice = if (hindi) "hf_alpha" else "af_heart"
         val options = TextToSpeechOptions(
             baseOptions = BaseOptions.builder()
                 .setModelAssetPath(modelFile(context).absolutePath)
                 .setDelegate(Delegate.GPU)
                 .build(),
-            defaultVoiceId = voiceId,
+            defaultVoiceId = defaultVoice,
             speakingRate = speakingRate.coerceIn(0.75f, 1.25f),
             cacheDir = context.cacheDir.absolutePath
         )
         val synthesizer = TextToSpeech.create(options)
         var player: AudioTrack? = null
         try {
-            currentCoroutineContext().ensureActive()
-            val result = synthesizer.synthesizeAsync(text.take(500), SynthesisOptions(voiceId = voiceId))
-            currentCoroutineContext().ensureActive()
-            check(result.samples.isNotEmpty()) { "Neural voice returned empty audio." }
-            val minBuffer = AudioTrack.getMinBufferSize(
-                result.sampleRateHz,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_FLOAT
-            )
-            check(minBuffer > 0) { "This device does not support 24 kHz float audio playback." }
+            val rendered = ArrayList<FloatArray>(parts.size)
+            var totalSamples = 0
+            var sampleRate = 24_000
+            for (part in parts) {
+                currentCoroutineContext().ensureActive()
+                val voiceId = if (part.hindiScript) "hf_alpha" else "af_heart"
+                val result = synthesizer.synthesizeAsync(part.text, SynthesisOptions(voiceId = voiceId))
+                currentCoroutineContext().ensureActive()
+                check(result.samples.isNotEmpty()) { "Neural voice returned empty audio for a speech segment." }
+                if (rendered.isNotEmpty()) {
+                    check(result.sampleRateHz == sampleRate) { "Neural voice returned inconsistent audio sample rates." }
+                } else {
+                    sampleRate = result.sampleRateHz
+                }
+                rendered += result.samples
+                totalSamples += result.samples.size
+            }
+            val minBuffer = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+            check(minBuffer > 0) { "This device does not support neural float audio playback." }
+            val pcm = FloatArray(totalSamples)
+            var writeOffset = 0
+            rendered.forEach { segment ->
+                segment.copyInto(pcm, destinationOffset = writeOffset)
+                writeOffset += segment.size
+            }
             player = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -122,26 +139,25 @@ object KayAiNeuralVoice {
                 )
                 .setAudioFormat(
                     AudioFormat.Builder()
-                        .setSampleRate(result.sampleRateHz)
+                        .setSampleRate(sampleRate)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                         .build()
                 )
-                .setBufferSizeInBytes(maxOf(minBuffer, result.samples.size * 4))
+                .setBufferSizeInBytes(maxOf(minBuffer, pcm.size * 4))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             check(player.state == AudioTrack.STATE_INITIALIZED) { "Audio output could not be initialized." }
             player.play()
             var offset = 0
-            while (offset < result.samples.size) {
+            while (offset < pcm.size) {
                 currentCoroutineContext().ensureActive()
-                val count = minOf(4096, result.samples.size - offset)
-                val written = player.write(result.samples, offset, count, AudioTrack.WRITE_BLOCKING)
+                val count = minOf(4096, pcm.size - offset)
+                val written = player.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
                 check(written > 0) { "Audio playback stopped unexpectedly." }
                 offset += written
             }
-            // Allow the final PCM buffer to drain before releasing AudioTrack.
-            val durationMs = (result.durationSeconds * 1000f).toLong().coerceIn(0L, 30_000L)
+            val durationMs = (pcm.size * 1000L / sampleRate).coerceIn(0L, 30_000L)
             kotlinx.coroutines.delay(durationMs)
         } finally {
             runCatching { player?.pause() }
@@ -149,6 +165,36 @@ object KayAiNeuralVoice {
             runCatching { player?.release() }
             runCatching { synthesizer.close() }
         }
+    }
+
+    internal data class SpeechPart(val text: String, val hindiScript: Boolean)
+
+    /** Keeps contiguous Devanagari and Latin runs intact for voice switching. */
+    internal fun splitByScript(text: String, defaultHindi: Boolean): List<SpeechPart> {
+        val parts = mutableListOf<SpeechPart>()
+        val current = StringBuilder()
+        var currentHindi: Boolean? = null
+        for (character in text.trim()) {
+            val isHindi = character.code in 0x0900..0x097F
+            val isLatinLetter = character.isLetter() && !isHindi
+            if (isHindi || isLatinLetter) {
+                val nextLanguage = isHindi
+                if (currentHindi != null && currentHindi != nextLanguage && current.isNotEmpty()) {
+                    val value = current.toString().trim()
+                    if (value.isNotEmpty()) parts += SpeechPart(value, currentHindi!!)
+                    current.clear()
+                }
+                currentHindi = nextLanguage
+            } else if (currentHindi == null) {
+                currentHindi = defaultHindi
+            }
+            current.append(character)
+        }
+        if (current.isNotEmpty()) {
+            val value = current.toString().trim()
+            if (value.isNotEmpty()) parts += SpeechPart(value, currentHindi ?: defaultHindi)
+        }
+        return parts
     }
 
     fun statusLabel(context: Context): String =

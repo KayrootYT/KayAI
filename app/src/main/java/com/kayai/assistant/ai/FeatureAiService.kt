@@ -46,9 +46,9 @@ object FeatureAiService {
             else -> "Be naturally bubbly, playful, witty and sweet, with light harmless teasing when appropriate. Be sensible and serious for important topics; never force jokes."
         }
         val languageStyle = when (language) {
-            "hindi" -> "Reply in natural Hindi, using English only for technical terms or names."
-            "adaptive" -> "Reply in the same language and mix of languages the user uses."
-            else -> "Use natural Indian Hinglish: conversational Hindi with familiar English words, not stiff translation."
+            "hindi" -> "Reply in natural Hindi using Devanagari script; keep technical terms, product names and common English phrases in Latin script."
+            "adaptive" -> "Mirror the user language mix. Write Hindi words in Devanagari and English words in Latin script so the speech engine can switch voices naturally."
+            else -> "Use natural Indian Hinglish, not stiff translation. Write Hindi words in Devanagari and English words in Latin script; keep the sentence conversational and code-switched."
         }
         val voiceProfile = "$modeStyle $languageStyle " +
             (if (customStyle.isNotBlank()) "Additional personality preferences: $customStyle" else "")
