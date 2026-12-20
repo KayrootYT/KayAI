@@ -101,7 +101,7 @@ internal fun KayAiFeatureDrawer(onSelect: (String) -> Unit) {
 
 @Composable
 internal fun KayAiFeatureScreen(title:String) {
- if (title == "Phone Actions") { PhoneActionsScreen(); return }\n if (title == "WhatsApp") { WhatsAppDraftScreen(); return }
+ if (title == "Phone Actions") { PhoneActionsScreen(); return }\n if (title == "WhatsApp") { WhatsAppDraftScreen(); return }\n if (title == "Permissions & access" || title == "Accessibility") { KayAiPermissionsScreen(); return }
  val context=LocalContext.current
  val prefs=remember { context.getSharedPreferences("kayai_feature_data",0) }
  var input by remember(title) { mutableStateOf("") }
