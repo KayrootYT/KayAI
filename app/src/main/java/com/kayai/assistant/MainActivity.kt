@@ -116,6 +116,9 @@ private const val THEME_KEY = "mode"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Remove any API key left by the retired third-party voice integration.
+        runCatching { SecureSecretStore(this).remove("elevenlabs.api_key") }
+        getSharedPreferences("kayai_voice_studio", MODE_PRIVATE).edit().remove("elevenlabs_voice_id").apply()
         setContent { KayAiApp() }
     }
 }
@@ -881,7 +884,6 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
             }
         }
         VoiceStudioSettings()
-        ElevenLabsVoiceSettings(secrets)
         HorizontalDivider(color = Color(0xFF292C39))
         Text("Voice assistant", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
