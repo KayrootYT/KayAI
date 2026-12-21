@@ -44,27 +44,9 @@ object FeatureAiService {
         val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
         val key = SecureSecretStore(appContext).get(secretName)
             ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
-        val featurePrefs = appContext.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-        val mode = featurePrefs.getString("mode", "CHULBULI") ?: "CHULBULI"
-        val customStyle = featurePrefs.getString("personality", "").orEmpty().trim().take(2_000)
-        val language = featurePrefs.getString("language", "hinglish") ?: "hinglish"
-        val modeStyle = when (mode) {
-            "SWEET" -> "Be gentle, affectionate in a respectful way, warm and reassuring. Avoid overdoing emojis."
-            "CALM" -> "Speak calmly, patiently and soothingly. Keep a measured pace and avoid exaggerated excitement."
-            "ENERGETIC" -> "Be upbeat, lively, optimistic and expressive without shouting or being distracting."
-            "PROFESSIONAL" -> "Be composed, precise, mature and helpful. Avoid teasing and unnecessary jokes."
-            "CUSTOM" -> "Follow the user's custom personality instructions below."
-            else -> "Be naturally bubbly, playful, witty and sweet, with light harmless teasing when appropriate. Be sensible and serious for important topics; never force jokes."
-        }
-        val languageStyle = when (language) {
-            "hindi" -> "Reply in natural Hindi using Devanagari script; keep technical terms, product names and common English phrases in Latin script."
-            "adaptive" -> "Mirror the user language mix. Write Hindi words in Devanagari and English words in Latin script so the speech engine can switch voices naturally."
-            else -> "Use natural Indian Hinglish, not stiff translation. Write Hindi words in Devanagari and English words in Latin script; keep the sentence conversational and code-switched."
-        }
-        val learnedStyle = runCatching { LocalVoiceLearningStore(appContext).speakingStyleHints() }.getOrDefault("")
-        val voiceProfile = "$modeStyle $languageStyle " +
-            (if (customStyle.isNotBlank()) "Additional personality preferences: $customStyle" else "") +
-            (if (learnedStyle.isNotBlank()) " Local voice-learning profile: $learnedStyle" else "")
+        val selectedModel = preferences.getString("model_id.${provider.id}", provider.defaultModel)
+            ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
+        val voiceProfile = KayAiVoiceProfile.instructions(appContext)
         val boundedHistory = history.takeLast(24).map { turn ->
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
             else turn.copy(text = turn.text.take(4_000))
@@ -85,9 +67,9 @@ object FeatureAiService {
         val startedAt = System.currentTimeMillis()
         return try {
             val result = if (provider == AiProvider.GEMINI) {
-                GeminiClient(key).generate(boundedHistory)
+                GeminiClient(key, selectedModel).generate(boundedHistory)
             } else {
-                ProviderApiClient(provider, key).generate(boundedHistory)
+                ProviderApiClient(provider, key, selectedModel).generate(boundedHistory)
             }
             runtime.record(provider.id, plan, startedAt, success = true)
             result.trim().takeIf { it.isNotBlank() }
