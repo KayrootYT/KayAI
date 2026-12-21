@@ -44,6 +44,7 @@ import androidx.core.content.ContextCompat
 import com.kayai.assistant.voice.KayAiSttEngine
 import com.kayai.assistant.voice.KayAiSttModel
 import com.kayai.assistant.voice.KayAiSttModelManager
+import com.kayai.assistant.voice.LocalVoiceLearningStore
 import com.kayai.assistant.voice.SttSampleRecorder
 import java.util.concurrent.Executors
 
@@ -58,7 +59,7 @@ private data class LiveVoiceUiState(
  * runs locally through sherpa-onnx; captured audio and transcripts are not uploaded.
  */
 @Composable
-internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
+internal fun KayAiLiveVoiceScreen(onClose: () -> Unit, onSendToChat: (String) -> Unit) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("kayai_stt_runtime", android.content.Context.MODE_PRIVATE) }
     var selectedId by remember {
@@ -66,6 +67,7 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
     }
     val selectedModel = KayAiSttModel.values().firstOrNull { it.id == selectedId } ?: KayAiSttModel.HINGLISH_SWIFT
     val manager = remember { KayAiSttModelManager(context) }
+    val learningStore = remember { LocalVoiceLearningStore(context) }
     val recorder = remember { SttSampleRecorder(context) }
     val worker = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -151,11 +153,14 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
         worker.execute {
             try {
                 val text = KayAiSttEngine(manager, modelToUse).transcribeWav(wav)
+                val cleanTranscript = text.trim()
+                val autoSaved = cleanTranscript.isNotBlank() && learningStore.isAutoLearningEnabled()
+                if (autoSaved) learningStore.recordApprovedTranscript(cleanTranscript)
                 mainHandler.post {
                     busy = false
                     ui = ui.copy(
-                        transcript = text.ifBlank { "(No speech detected. Try speaking closer to the microphone.)" },
-                        status = "Transcription complete • on-device • no cloud upload",
+                        transcript = cleanTranscript.ifBlank { "(No speech detected. Try speaking closer to the microphone.)" },
+                        status = if (autoSaved) "Transcription complete • saved to your local opt-in learning examples" else "Transcription complete • on-device • auto-learning ${if (learningStore.isAutoLearningEnabled()) "enabled but no transcript was detected" else "off"}",
                     )
                 }
             } catch (t: Throwable) {
@@ -248,6 +253,12 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("TRANSCRIPT", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(ui.transcript.ifBlank { "Your recognized Hindi / Hinglish / English words will appear here." }, style = MaterialTheme.typography.bodyLarge)
+                if (ui.transcript.isNotBlank() && !ui.transcript.startsWith("(No speech detected")) {
+                    Button(onClick = { onSendToChat(ui.transcript) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ask KayAI about this transcript")
+                    }
+                }
+                Text("Auto-learning is controlled in Settings → Voice Studio. When enabled, recognized transcripts are saved locally on this device; audio is not added by this switch.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         Text(
