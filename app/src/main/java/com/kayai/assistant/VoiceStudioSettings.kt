@@ -68,7 +68,7 @@ internal fun VoiceStudioSettings() {
     var isRecording by remember { mutableStateOf(false) }
     val sampleRecorder = remember { SttSampleRecorder(context) }
     val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. Speak naturally, then stop and save." }
+        if (granted) runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. ${sampleRecorder.echoCancellationStatus}. Speak naturally, then stop and save." }
             .onFailure { learningStatus = it.message ?: "Could not start microphone recording." }
         else learningStatus = "Microphone permission is required to record STT samples."
     }
@@ -143,7 +143,7 @@ internal fun VoiceStudioSettings() {
                 OutlinedButton(
                     onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. Speak naturally, then stop and save." }
+                            runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. ${sampleRecorder.echoCancellationStatus}. Speak naturally, then stop and save." }
                                 .onFailure { learningStatus = it.message ?: "Could not start microphone recording." }
                         } else recordPermission.launch(Manifest.permission.RECORD_AUDIO)
                     },
