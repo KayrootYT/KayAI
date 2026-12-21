@@ -97,8 +97,6 @@ dependencies {
     // Matches the ONNX Runtime version used by the published Indus CPU fixtures.
     // This also provides the ARM64 libonnxruntime.so dependency for the Maya STT JNI bridge.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
-    // On-device multilingual Kokoro neural TTS runtime remains active until Indus passes device tests.
-    implementation("com.google.mediapipe:tasks-audio:1.4.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
