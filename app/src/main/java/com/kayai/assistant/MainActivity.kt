@@ -250,7 +250,14 @@ private fun KayAiApp() {
                     openSettings = { destination = Destination.SETTINGS },
                     openMemory = { destination = Destination.MEMORY },
                     openWeather = { pendingVoicePrompt = "Check the current weather in my location and explain how to get it if location access is unavailable."; destination = Destination.CHAT },
-                    openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT }
+                    openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT },
+                    openPhoneActions = { featureDestination = "Phone Actions" },
+                    openCall = { runCatching { context.startActivity(Intent(Intent.ACTION_DIAL)) }.onFailure { Toast.makeText(context, "Phone dialler unavailable", Toast.LENGTH_SHORT).show() } },
+                    openAlarm = { runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }.onFailure { Toast.makeText(context, "Alarm app unavailable", Toast.LENGTH_SHORT).show() } },
+                    openReminders = { pendingVoicePrompt = "Show my upcoming KayAI reminders and help me create a new reminder. Ask me for the reminder text and date/time."; destination = Destination.CHAT },
+                    openWhatsApp = { launchKnownApp(context, listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp") },
+                    openYouTube = { launchKnownApp(context, listOf("com.google.android.youtube"), "YouTube") },
+                    openMusic = { launchMusicApp(context) }
                 )
                 Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
                 Destination.VOICE -> KayAiLiveVoiceScreen(onClose = { destination = Destination.HOME })
@@ -324,7 +331,14 @@ private fun HomeScreen(
     openSettings: () -> Unit,
     openMemory: () -> Unit,
     openWeather: () -> Unit,
-    openMood: () -> Unit
+    openMood: () -> Unit,
+    openPhoneActions: () -> Unit,
+    openCall: () -> Unit,
+    openAlarm: () -> Unit,
+    openReminders: () -> Unit,
+    openWhatsApp: () -> Unit,
+    openYouTube: () -> Unit,
+    openMusic: () -> Unit
 ) {
     val date = java.time.LocalDate.now()
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d"))
@@ -380,10 +394,26 @@ private fun HomeScreen(
             KayAiAvatar(KayAiAvatarMood.IDLE, Modifier.size(236.dp))
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Phone controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Call", Icons.Outlined.Call, Modifier.weight(1f), openCall)
+            HomeQuickAction("Reminder", Icons.Outlined.NotificationsNone, Modifier.weight(1f), openReminders)
+            HomeQuickAction("WhatsApp", Icons.Outlined.Chat, Modifier.weight(1f), openWhatsApp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Music", Icons.Outlined.MusicNote, Modifier.weight(1f), openMusic)
+            HomeQuickAction("YouTube", Icons.Outlined.PlayArrow, Modifier.weight(1f), openYouTube)
+            HomeQuickAction("Alarm", Icons.Outlined.Alarm, Modifier.weight(1f), openAlarm)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Phone apps", Icons.Outlined.Smartphone, Modifier.weight(1f), openPhoneActions)
             HomeQuickAction("Chat", Icons.Outlined.Chat, Modifier.weight(1f), openChat)
-            HomeQuickAction("Yaadein", Icons.Outlined.Favorite, Modifier.weight(1f), openMemory)
             HomeQuickAction("Settings", Icons.Outlined.Edit, Modifier.weight(1f), openSettings)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeQuickAction("Yaadein", Icons.Outlined.Favorite, Modifier.weight(1f), openMemory)
+            HomeQuickAction("Mood", Icons.Outlined.Favorite, Modifier.weight(1f), openMood)
+            HomeQuickAction("Weather", Icons.Outlined.CalendarToday, Modifier.weight(1f), openWeather)
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
