@@ -230,7 +230,7 @@ private fun KayAiApp() {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).shadow(18.dp, RoundedCornerShape(30.dp)),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).shadow(18.dp, RoundedCornerShape(30.dp)),
                 shape = RoundedCornerShape(30.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
                 tonalElevation = 12.dp,
