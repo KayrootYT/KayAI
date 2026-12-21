@@ -22,12 +22,13 @@ class SttPreprocessTest(unittest.TestCase):
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.write(wav_path, "audio/source.wav")
                 archive.writestr("manifest.json", json.dumps({
-                    "samples": [{"file": "audio/source.wav", "transcript": "  hello   Kay  "}]
+                    "samples": [{"file": "audio/source.wav", "transcript": "  hello   Kay  ", "language": "hinglish"}]
                 }))
             output = root / "prepared"
             result = prepare(archive_path, output)
             self.assertEqual(result["sampleCount"], 1)
             self.assertEqual(result["samples"][0]["transcript"], "hello Kay")
+            self.assertEqual(result["samples"][0]["language"], "hinglish")
             with wave.open(str(output / "audio/000000.wav"), "rb") as prepared:
                 self.assertEqual(prepared.getframerate(), 16000)
                 self.assertEqual(prepared.getnchannels(), 1)
