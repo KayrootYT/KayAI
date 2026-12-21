@@ -63,6 +63,16 @@ internal fun VoiceStudioSettings() {
             .onSuccess { trainingSamples = learningStore.listSamples(); sampleTranscript = ""; learningStatus = "Labeled STT sample saved privately." }
             .onFailure { learningStatus = it.message ?: "Could not import this sample." }
     }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) runCatching {
+            val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open the selected export location.")
+            output.use { learningStore.exportDataset(it) }
+        }.onSuccess {
+            learningStatus = "Labeled STT dataset ZIP exported. This is training data, not a trained model."
+        }.onFailure {
+            learningStatus = it.message ?: "Could not export the STT dataset."
+        }
+    }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row {
@@ -88,6 +98,11 @@ internal fun VoiceStudioSettings() {
                     learningStatus = "Local STT dataset samples and transcript examples cleared."
                 }, enabled = trainingSamples.isNotEmpty() || learningStore.learnedTranscriptCount() > 0) { Text("Clear data") }
             }
+            OutlinedButton(
+                onClick = { exportPicker.launch("kayai-stt-dataset.zip") },
+                enabled = trainingSamples.any { it.transcript.isNotBlank() },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Export labeled STT dataset (.zip)") }
             trainingSamples.take(6).forEach { item ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
