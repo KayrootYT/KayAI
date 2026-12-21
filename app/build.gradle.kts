@@ -28,6 +28,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // KayAI's primary release target is modern ARM64 Android phones.
+    // Ship only the matching native libraries to keep the Telegram APK small.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("persistent") {

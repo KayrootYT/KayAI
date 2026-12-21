@@ -13,19 +13,22 @@ import com.google.mediapipe.tasks.audio.texttospeech.TextToSpeech
 import com.google.mediapipe.tasks.audio.texttospeech.TextToSpeechOptions
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 
 /**
- * KayAI's first on-device neural speech backend.
+ * KayAI's on-device neural speech backend.
  *
  * Model weights are downloaded separately (never bundled into the APK).
  * The Kokoro weights and MediaPipe runtime are Apache-2.0; this is not a
  * KayAI-trained voice model. Mixed Hindi/English text is synthesized in
- * script-aware segments so each language uses its matching Kokoro voice.
+ * script-aware segments with clause-level streaming playback.
  */
 object KayAiNeuralVoice {
     const val MODEL_FILE = "kokoro_int8_gpu_fp16.litertlm"
@@ -104,61 +107,84 @@ object KayAiNeuralVoice {
         )
         val synthesizer = TextToSpeech.create(options)
         var player: AudioTrack? = null
+        var sampleRate = 0
+        var totalSamples = 0L
+
         try {
-            val rendered = ArrayList<FloatArray>(parts.size)
-            var totalSamples = 0
-            var sampleRate = 24_000
             for (part in parts) {
                 currentCoroutineContext().ensureActive()
                 val voiceId = if (part.hindiScript) "hf_alpha" else "af_heart"
-                val result = synthesizer.synthesizeAsync(part.text, SynthesisOptions(voiceId = voiceId))
-                currentCoroutineContext().ensureActive()
-                check(result.samples.isNotEmpty()) { "Neural voice returned empty audio for a speech segment." }
-                if (rendered.isNotEmpty()) {
-                    check(result.sampleRateHz == sampleRate) { "Neural voice returned inconsistent audio sample rates." }
-                } else {
-                    sampleRate = result.sampleRateHz
+                synthesizer.synthesizeStream(
+                    part.text,
+                    SynthesisOptions(voiceId = voiceId)
+                ).collect { chunk ->
+                    currentCoroutineContext().ensureActive()
+                    check(chunk.samples.isNotEmpty()) { "Neural voice returned an empty audio chunk." }
+                    if (sampleRate == 0) {
+                        sampleRate = chunk.sampleRateHz
+                        val minBuffer = AudioTrack.getMinBufferSize(
+                            sampleRate,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_FLOAT
+                        )
+                        check(minBuffer > 0) { "This device does not support neural float audio playback." }
+                        player = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setSampleRate(sampleRate)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                                    .build()
+                            )
+                            // A bounded half-second buffer avoids retaining an entire response in RAM.
+                            .setBufferSizeInBytes(maxOf(minBuffer, sampleRate * 2))
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .build()
+                        check(player?.state == AudioTrack.STATE_INITIALIZED) {
+                            "Audio output could not be initialized."
+                        }
+                        player?.play()
+                    } else {
+                        check(chunk.sampleRateHz == sampleRate) {
+                            "Neural voice returned inconsistent audio sample rates."
+                        }
+                    }
+
+                    val audioTrack = checkNotNull(player)
+                    var offset = 0
+                    while (offset < chunk.samples.size) {
+                        currentCoroutineContext().ensureActive()
+                        val written = audioTrack.write(
+                            chunk.samples,
+                            offset,
+                            chunk.samples.size - offset,
+                            AudioTrack.WRITE_BLOCKING
+                        )
+                        check(written > 0) { "Audio playback stopped unexpectedly." }
+                        offset += written
+                    }
+                    totalSamples += chunk.samples.size
                 }
-                rendered += result.samples
-                totalSamples += result.samples.size
             }
-            val minBuffer = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
-            check(minBuffer > 0) { "This device does not support neural float audio playback." }
-            val pcm = FloatArray(totalSamples)
-            var writeOffset = 0
-            rendered.forEach { segment ->
-                segment.copyInto(pcm, destinationOffset = writeOffset)
-                writeOffset += segment.size
+
+            check(totalSamples > 0L && sampleRate > 0) { "Neural voice returned no playable audio." }
+            val expectedDurationMs = totalSamples * 1_000L / sampleRate
+            withTimeout(expectedDurationMs + 5_000L) {
+                while ((player?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: 0L) < totalSamples) {
+                    currentCoroutineContext().ensureActive()
+                    delay(20L)
+                }
             }
-            player = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                        .build()
-                )
-                .setBufferSizeInBytes(maxOf(minBuffer, pcm.size * 4))
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-            check(player.state == AudioTrack.STATE_INITIALIZED) { "Audio output could not be initialized." }
-            player.play()
-            var offset = 0
-            while (offset < pcm.size) {
-                currentCoroutineContext().ensureActive()
-                val count = minOf(4096, pcm.size - offset)
-                val written = player.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
-                check(written > 0) { "Audio playback stopped unexpectedly." }
-                offset += written
-            }
-            val durationMs = (pcm.size * 1000L / sampleRate).coerceIn(0L, 30_000L)
-            kotlinx.coroutines.delay(durationMs)
+        } catch (cancelled: CancellationException) {
+            // MediaPipe documents cancel() as thread-safe and immediate for streaming inference.
+            runCatching { synthesizer.cancel() }
+            throw cancelled
         } finally {
             runCatching { player?.pause() }
             runCatching { player?.flush() }
