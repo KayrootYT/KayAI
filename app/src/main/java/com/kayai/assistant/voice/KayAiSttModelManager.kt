@@ -15,6 +15,7 @@ enum class KayAiSttModel(
     val id: String,
     val title: String,
     val estimatedSizeLabel: String,
+    val estimatedTotalBytes: Long,
     val files: List<ModelFile>,
     val family: Family,
 ) {
@@ -22,6 +23,7 @@ enum class KayAiSttModel(
         id = "hi-hinglish-swift",
         title = "Hinglish Swift",
         estimatedSizeLabel = "~150 MB",
+        estimatedTotalBytes = 150L * 1024L * 1024L,
         family = Family.WHISPER,
         files = listOf(
             ModelFile("encoder.int8.onnx", "hi-hinglish-swift/encoder.int8.onnx", 1_000_000L),
@@ -33,6 +35,7 @@ enum class KayAiSttModel(
         id = "hindi-indicconformer",
         title = "Hindi (IndicConformer)",
         estimatedSizeLabel = "~190 MB",
+        estimatedTotalBytes = 190L * 1024L * 1024L,
         family = Family.NEMO_CTC,
         files = listOf(
             ModelFile("model.int8.onnx", "hi/model.int8.onnx", 1_000_000L),
@@ -43,6 +46,7 @@ enum class KayAiSttModel(
         id = "english-fastconformer",
         title = "English (FastConformer)",
         estimatedSizeLabel = "~170 MB",
+        estimatedTotalBytes = 170L * 1024L * 1024L,
         family = Family.NEMO_CTC,
         files = listOf(
             ModelFile("model.int8.onnx", "en/model.int8.onnx", 1_000_000L),
@@ -86,7 +90,6 @@ class KayAiSttModelManager(context: Context) {
         check(!isInstalled(model)) { "This STT model is already installed." }
         val directory = modelDirectory(model)
         check(directory.exists() || directory.mkdirs()) { "Could not create private STT model folder." }
-        val totals = model.files.associate { it.localName to 0L }.toMutableMap()
         val expected = model.files.associate { it.localName to -1L }.toMutableMap()
         var completedBefore = 0L
 
@@ -95,6 +98,7 @@ class KayAiSttModelManager(context: Context) {
             val target = File(directory, file.localName)
             if (target.isFile && target.length() >= file.minimumBytes) {
                 completedBefore += target.length()
+                onProgress(completedBefore, maxOf(model.estimatedTotalBytes, completedBefore))
                 continue
             }
             val temporary = File(directory, file.localName + ".part")
@@ -113,7 +117,8 @@ class KayAiSttModelManager(context: Context) {
                 }
                 val contentLength = connection.contentLengthLong
                 if (contentLength > 0) expected[file.localName] = contentLength
-                val totalBytes = expected.values.filter { it > 0 }.sum()
+                val totalBytes = maxOf(model.estimatedTotalBytes, expected.values.filter { it > 0 }.sum())
+                var lastReportedBytes = 0L
                 BufferedInputStream(connection.inputStream).use { input ->
                     FileOutputStream(temporary).use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -125,8 +130,10 @@ class KayAiSttModelManager(context: Context) {
                             downloaded += count
                             check(downloaded <= MAX_FILE_BYTES) { "Model file exceeded the 512 MB safety limit." }
                             output.write(buffer, 0, count)
-                            totals[file.localName] = downloaded
-                            onProgress(completedBefore + downloaded, maxOf(totalBytes, completedBefore + downloaded))
+                            if (downloaded - lastReportedBytes >= PROGRESS_INTERVAL_BYTES) {
+                                lastReportedBytes = downloaded
+                                onProgress(completedBefore + downloaded, totalBytes)
+                            }
                         }
                         output.fd.sync()
                     }
@@ -153,5 +160,6 @@ class KayAiSttModelManager(context: Context) {
 
     companion object {
         private const val MAX_FILE_BYTES = 512L * 1024L * 1024L
+        private const val PROGRESS_INTERVAL_BYTES = 1024L * 1024L
     }
 }
