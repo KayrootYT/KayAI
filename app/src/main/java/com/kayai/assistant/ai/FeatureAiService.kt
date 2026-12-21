@@ -14,8 +14,6 @@ object FeatureAiService {
         val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
         val key = SecureSecretStore(appContext).get(secretName)
             ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
-        val selectedModel = preferences.getString("model_id.${provider.id}", provider.defaultModel)
-            ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
         val runtime = KayAiAgentRuntime(appContext)
         val plan = KayAiAgentPlanner.plan(prompt)
         val enrichedPrompt = runtime.prepareUserText(prompt.trim().take(8_000), plan)
@@ -46,6 +44,8 @@ object FeatureAiService {
         val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
         val key = SecureSecretStore(appContext).get(secretName)
             ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
+        val selectedModel = preferences.getString("model_id.${provider.id}", provider.defaultModel)
+            ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
         val voiceProfile = KayAiVoiceProfile.instructions(appContext)
         val boundedHistory = history.takeLast(24).map { turn ->
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
