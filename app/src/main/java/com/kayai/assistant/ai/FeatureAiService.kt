@@ -14,14 +14,24 @@ object FeatureAiService {
         val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
         val key = SecureSecretStore(appContext).get(secretName)
             ?: throw IllegalStateException("No API key is saved for ${provider.title}. Configure it in Settings first.")
-        val turns = listOf(GeminiTurn("user", prompt.trim().take(8_000)))
-        val result = if (provider == AiProvider.GEMINI) {
-            GeminiClient(key).generate(turns)
-        } else {
-            ProviderApiClient(provider, key).generate(turns)
+        val runtime = KayAiAgentRuntime(appContext)
+        val plan = KayAiAgentPlanner.plan(prompt)
+        val enrichedPrompt = runtime.prepareUserText(prompt.trim().take(8_000), plan)
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val turns = listOf(GeminiTurn("user", enrichedPrompt))
+            val result = if (provider == AiProvider.GEMINI) {
+                GeminiClient(key).generate(turns)
+            } else {
+                ProviderApiClient(provider, key).generate(turns)
+            }
+            runtime.record(provider.id, plan, startedAt, success = true)
+            result.trim().takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("The selected AI provider returned an empty response.")
+        } catch (error: Throwable) {
+            runtime.record(provider.id, plan, startedAt, success = false)
+            throw error
         }
-        return result.trim().takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("The selected AI provider returned an empty response.")
     }
 
     suspend fun generateConversationResponse(context: Context, history: List<GeminiTurn>): String {
@@ -59,24 +69,33 @@ object FeatureAiService {
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
             else turn.copy(text = turn.text.take(4_000))
         }.toMutableList()
-        // Live Voice is a spoken conversation: answer the latest request, not a long essay.
         val latestUserIndex = boundedHistory.indexOfLast { it.role == "user" }
+        val runtime = KayAiAgentRuntime(appContext)
+        val latestUserText = if (latestUserIndex >= 0) boundedHistory[latestUserIndex].text else ""
+        val plan = KayAiAgentPlanner.plan(latestUserText)
+        val memoryAwareRequest = runtime.prepareUserText(latestUserText, plan)
         if (latestUserIndex >= 0) {
-            val latestUserText = boundedHistory[latestUserIndex].text
             boundedHistory[latestUserIndex] = boundedHistory[latestUserIndex].copy(
                 text = "You are KayAI, a consistent assistant with this voice character: $voiceProfile " +
                     "Listen to the user's latest request and answer it directly. Never repeat or read the user's message back. " +
                     "Keep ordinary replies to 1-3 short sentences; use more detail only when the user explicitly asks. " +
-                    "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + latestUserText
+                    "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + memoryAwareRequest
             )
         }
-        val result = if (provider == AiProvider.GEMINI) {
-            GeminiClient(key).generate(boundedHistory)
-        } else {
-            ProviderApiClient(provider, key).generate(boundedHistory)
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val result = if (provider == AiProvider.GEMINI) {
+                GeminiClient(key).generate(boundedHistory)
+            } else {
+                ProviderApiClient(provider, key).generate(boundedHistory)
+            }
+            runtime.record(provider.id, plan, startedAt, success = true)
+            result.trim().takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("The selected AI provider returned an empty response.")
+        } catch (error: Throwable) {
+            runtime.record(provider.id, plan, startedAt, success = false)
+            throw error
         }
-        return result.trim().takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("The selected AI provider returned an empty response.")
     }
 
     suspend fun generate(context: Context, instruction: String): String {
