@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.voice.KayAiNeuralVoice
+import com.kayai.assistant.voice.LocalVoiceLearningStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -314,6 +315,8 @@ private class LiveVoiceEngine(
 
     private fun answer(text: String) {
         if (!started || waitingForAnswer) return
+        // Transcript-based style learning is opt-in and remains in the app-private folder.
+        runCatching { LocalVoiceLearningStore(context).recordApprovedTranscript(text) }
         waitingForAnswer = true
         latestTranscript = text
         onState(LiveVoiceUiState(LiveVoicePhase.THINKING, text, latestResponse))
