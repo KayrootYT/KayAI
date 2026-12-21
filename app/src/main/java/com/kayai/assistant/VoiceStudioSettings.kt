@@ -1,6 +1,8 @@
 package com.kayai.assistant
 
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.DownloadManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +44,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kayai.assistant.voice.KayAiNeuralVoice
+import com.kayai.assistant.voice.LocalVoiceLearningStore
 
 private object KayAiVoiceProfile {
     const val PREFS = "kayai_voice_studio"
@@ -74,6 +79,17 @@ internal fun VoiceStudioSettings() {
     var modelProgress by remember { mutableStateOf(0) }
     var neuralStatus by remember { mutableStateOf(KayAiNeuralVoice.statusLabel(context)) }
     var neuralPreviewBusy by remember { mutableStateOf(false) }
+    val learningStore = remember { LocalVoiceLearningStore(context) }
+    var autoLearning by remember { mutableStateOf(learningStore.isAutoLearningEnabled()) }
+    var trainingSamples by remember { mutableStateOf(learningStore.listSamples()) }
+    var learningStatus by remember { mutableStateOf<String?>(null) }
+    val samplePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { learningStore.importSample(uri) }
+                .onSuccess { trainingSamples = learningStore.listSamples(); learningStatus = "Sample copied into KayAI's private local training folder." }
+                .onFailure { learningStatus = it.message ?: "Could not import this sample." }
+        }
+    }
 
     LaunchedEffect(modelDownloadId) {
         val id = modelDownloadId ?: return@LaunchedEffect
@@ -166,6 +182,44 @@ internal fun VoiceStudioSettings() {
                     Text(if (neuralPreviewBusy) "Playing…" else "Test neural voice")
                 }
             }
+            androidx.compose.material3.HorizontalDivider()
+            Text("KayAI Voice Learning", fontWeight = FontWeight.SemiBold)
+            Text("Optional local adaptation: when enabled, KayAI saves your recognized speech transcripts on this phone and uses them to mirror your Hindi-English mix and conversational wording. Raw microphone recordings are not captured automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Learn from my conversations", fontWeight = FontWeight.Medium)
+                    Text(if (autoLearning) "On • transcript examples stay on this phone" else "Off • no automatic examples are saved", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = autoLearning, onCheckedChange = {
+                    autoLearning = it
+                    learningStore.setAutoLearningEnabled(it)
+                    learningStatus = if (it) "Local transcript learning enabled." else "Automatic learning paused."
+                })
+            }
+            Text("Local examples: " + learningStore.learnedTranscriptCount() + " • Imported audio/video: " + trainingSamples.size, style = MaterialTheme.typography.bodySmall)
+            Text("Imported files are kept privately in the app's no-backup folder. Audio/video imports are training material only; they do not change Kokoro model weights yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { samplePicker.launch(arrayOf("audio/*", "video/*")) }) {
+                    Text("Import audio / video")
+                }
+                TextButton(onClick = {
+                    learningStore.clearAll()
+                    trainingSamples = emptyList()
+                    learningStatus = "Local voice-learning data cleared."
+                }, enabled = trainingSamples.isNotEmpty() || learningStore.learnedTranscriptCount() > 0) { Text("Clear data") }
+            }
+            trainingSamples.take(4).forEach { sample ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(sample.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    TextButton(onClick = {
+                        runCatching { learningStore.deleteSample(sample.name) }
+                            .onSuccess { trainingSamples = learningStore.listSamples(); learningStatus = "Sample deleted." }
+                            .onFailure { learningStatus = it.message ?: "Could not delete sample." }
+                    }) { Text("Remove") }
+                }
+            }
+            learningStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+            androidx.compose.material3.HorizontalDivider()
             Text("Voice character", fontWeight = FontWeight.SemiBold)
             androidx.compose.foundation.layout.Box {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {

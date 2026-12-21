@@ -35,6 +35,14 @@ class AiProviderTest {
     }
 
     @Test
+    fun nvidiaRequiresHostedApiCatalogKeyFormat() {
+        val error = runCatching { ProviderApiClient(AiProvider.NVIDIA, "not-an-nvidia-key") }.exceptionOrNull()
+        assertTrue(error?.message?.contains("nvapi-") == true)
+        val valid = runCatching { ProviderApiClient(AiProvider.NVIDIA, "nvapi-test-placeholder") }
+        assertTrue(valid.isSuccess)
+    }
+
+    @Test
     fun everyOpenAiCompatibleProviderUsesHttpsAndHasDefaultModel() {
         AiProvider.values().filter { it != AiProvider.GEMINI }.forEach { provider ->
             assertTrue(provider.baseUrl.startsWith("https://"))

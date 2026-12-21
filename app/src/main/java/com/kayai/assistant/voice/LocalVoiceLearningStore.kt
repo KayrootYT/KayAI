@@ -1,0 +1,131 @@
+package com.kayai.assistant.voice
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * Private, opt-in voice-learning workspace.
+ *
+ * SpeechRecognizer currently gives KayAI text, not microphone PCM. Automatic learning
+ * therefore stores approved transcripts and derives a small local speaking-style profile.
+ * Imported audio/video is retained as private source material for a future explicit
+ * fine-tuning/export pipeline; this class does not pretend to update Kokoro model weights.
+ */
+class LocalVoiceLearningStore(context: Context) {
+    private val app = context.applicationContext
+    private val root = File(app.noBackupFilesDir, "kayai_voice_learning")
+    private val samples = File(root, "samples")
+    private val prefs = app.getSharedPreferences("kayai_voice_learning", Context.MODE_PRIVATE)
+
+    data class Sample(val name: String, val sizeBytes: Long, val addedAt: Long)
+
+    init {
+        check(samples.exists() || samples.mkdirs()) { "Could not create the private voice-learning folder." }
+    }
+
+    fun isAutoLearningEnabled(): Boolean = prefs.getBoolean(KEY_AUTO, false)
+
+    fun setAutoLearningEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO, enabled).apply()
+    }
+
+    @Synchronized
+    fun recordApprovedTranscript(text: String) {
+        if (!isAutoLearningEnabled()) return
+        val clean = text.trim().replace(Regex("\\s+"), " ").take(1_000)
+        if (clean.isBlank()) return
+        val current = runCatching { JSONArray(prefs.getString(KEY_TRANSCRIPTS, "[]")) }.getOrElse { JSONArray() }
+        current.put(JSONObject().put("text", clean).put("at", System.currentTimeMillis()))
+        while (current.length() > MAX_TRANSCRIPTS) current.remove(0)
+        prefs.edit().putString(KEY_TRANSCRIPTS, current.toString()).apply()
+    }
+
+    fun learnedTranscriptCount(): Int =
+        runCatching { JSONArray(prefs.getString(KEY_TRANSCRIPTS, "[]")).length() }.getOrDefault(0)
+
+    fun speakingStyleHints(): String {
+        val data = runCatching { JSONArray(prefs.getString(KEY_TRANSCRIPTS, "[]")) }.getOrElse { JSONArray() }
+        if (data.length() == 0) return ""
+        val examples = buildList {
+            for (i in maxOf(0, data.length() - 12) until data.length()) {
+                data.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+        if (examples.isEmpty()) return ""
+        val devanagari = examples.sumOf { s -> s.count { it.code in 0x0900..0x097F } }
+        val latin = examples.sumOf { s -> s.count { it in 'A'..'Z' || it in 'a'..'z' } }
+        val languageHint = when {
+            devanagari > latin * 2 -> "The user usually speaks Hindi; respond naturally in Hindi."
+            latin > devanagari * 2 -> "The user usually speaks in Latin-script English/Hinglish; mirror that naturally."
+            else -> "The user naturally code-switches Hindi and English; mirror their Hindi-English mix."
+        }
+        return "$languageHint Learn conversational rhythm and wording preferences from these user-provided examples, " +
+            "but do not quote them or imitate sensitive/private content: " +
+            examples.joinToString(" | ").take(1_600)
+    }
+
+    @Synchronized
+    fun importSample(uri: Uri): Sample {
+        val resolver = app.contentResolver
+        val mime = resolver.getType(uri).orEmpty().lowercase()
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "voice-sample"
+        val extension = displayName.substringAfterLast('.', "").lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
+            ?: when {
+                mime == "audio/wav" -> "wav"
+                mime == "audio/mpeg" -> "mp3"
+                mime == "audio/mp4" -> "m4a"
+                mime == "video/mp4" -> "mp4"
+                else -> "bin"
+            }
+        require(mime.startsWith("audio/") || mime.startsWith("video/") ||
+            extension in setOf("wav", "mp3", "m4a", "aac", "ogg", "flac", "mp4", "mkv", "webm", "3gp")) {
+            "Choose an audio or video file."
+        }
+        val target = File(samples, "${UUID.randomUUID()}.$extension")
+        val input = resolver.openInputStream(uri) ?: error("Could not open the selected file.")
+        input.use { source ->
+            target.outputStream().buffered().use { sink ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var total = 0L
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_SAMPLE_BYTES) { "Each training sample must be 250 MB or smaller." }
+                    sink.write(buffer, 0, count)
+                }
+            }
+        }
+        return Sample(target.name, target.length(), target.lastModified())
+    }
+
+    fun listSamples(): List<Sample> = samples.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }
+        ?.map { Sample(it.name, it.length(), it.lastModified()) }.orEmpty()
+
+    @Synchronized
+    fun deleteSample(name: String) {
+        require(name.matches(Regex("[a-f0-9-]{36}\\.[a-z0-9]{1,8}"))) { "Invalid sample name." }
+        val file = File(samples, name)
+        if (file.exists()) check(file.delete()) { "Could not delete the selected sample." }
+    }
+
+    @Synchronized
+    fun clearAll() {
+        samples.listFiles()?.forEach { it.delete() }
+        prefs.edit().remove(KEY_TRANSCRIPTS).apply()
+    }
+
+    companion object {
+        private const val KEY_AUTO = "auto_learning"
+        private const val KEY_TRANSCRIPTS = "approved_transcripts"
+        private const val MAX_TRANSCRIPTS = 300
+        private const val MAX_SAMPLE_BYTES = 250L * 1024L * 1024L
+    }
+}

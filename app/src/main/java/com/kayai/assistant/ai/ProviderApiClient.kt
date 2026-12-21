@@ -46,6 +46,11 @@ class ProviderApiClient(
     init {
         require(provider != AiProvider.GEMINI) { "Use GeminiClient for Gemini." }
         require(apiKey.isNotBlank()) { "API key is required for ${provider.title}." }
+        if (provider == AiProvider.NVIDIA) {
+            require(apiKey.trim().startsWith("nvapi-")) {
+                "NVIDIA key format is invalid. Create a hosted API key at build.nvidia.com; it normally starts with nvapi-. An NGC key is not interchangeable."
+            }
+        }
         require(model.matches(Regex("[a-zA-Z0-9._:/-]{1,160}"))) { "Invalid model ID." }
     }
 
@@ -93,8 +98,13 @@ class ProviderApiClient(
             val json = runCatching { JSONObject(body) }.getOrNull()
                 ?: throw ProviderApiException("${provider.title} returned an unreadable response (HTTP $status).")
             if (status !in 200..299) {
-                val message = json.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP $status)."
+                val providerMessage = json.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                val message = when (status) {
+                    401 -> if (provider == AiProvider.NVIDIA) "NVIDIA authentication failed (401). Re-save the nvapi- key from build.nvidia.com under NVIDIA. Check that it is active and belongs to the NVIDIA API Catalog; changing model ID cannot repair an invalid key." else "Authentication failed (401). Recheck the API key saved for ${provider.title}; provider keys are separate and are never reused when switching providers."
+                    403 -> "Access denied (403). This key/account may not have access to the selected model."
+                    404 -> "Model or endpoint not found (404). Check the exact model ID in the provider current model catalog."
+                    else -> providerMessage ?: "Request failed (HTTP $status)."
+                }
                 throw ProviderApiException("${provider.title}: $message")
             }
             val answer = json.optJSONArray("choices")?.optJSONObject(0)
