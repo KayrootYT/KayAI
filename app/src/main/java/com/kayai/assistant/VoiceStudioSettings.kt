@@ -194,11 +194,11 @@ internal fun VoiceStudioSettings() {
             learningStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             androidx.compose.material3.HorizontalDivider()
             Text("Transcript examples", fontWeight = FontWeight.SemiBold)
-            Text("Optional: approved text examples can be retained locally for later dataset annotation. This does not train the STT model yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("When enabled, each successful Live Voice transcript is automatically saved locally for later dataset annotation. Only recognized text is saved — not the audio. This does not train or update model weights yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Allow transcript examples", fontWeight = FontWeight.Medium)
-                    Text(if (autoLearning) "On • local only" else "Off • no automatic examples", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    Text("Auto-save recognized transcripts", fontWeight = FontWeight.Medium)
+                    Text(if (autoLearning) "On • Live Voice transcripts saved locally" else "Off • nothing collected automatically", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
                 Switch(checked = autoLearning, onCheckedChange = {
                     autoLearning = it
