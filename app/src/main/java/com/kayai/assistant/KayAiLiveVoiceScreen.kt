@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -110,9 +112,9 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
     )
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { engine.stop(); onClose() }) { Text("Close") }
@@ -128,7 +130,7 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
                     LiveVoicePhase.ERROR -> KayAiAvatarMood.ERROR
                     LiveVoicePhase.READY -> KayAiAvatarMood.IDLE
                 },
-                modifier = Modifier.size(250.dp)
+                modifier = Modifier.size(190.dp)
             )
             Text(
                 when (ui.phase) {
