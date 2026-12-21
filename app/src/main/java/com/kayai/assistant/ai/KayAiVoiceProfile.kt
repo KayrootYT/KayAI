@@ -35,11 +35,12 @@ object KayAiVoiceProfile {
             else -> "Use natural Indian Hinglish, not stiff translation. Write Hindi words in Devanagari and English words in Latin script; keep the sentence conversational and code-switched."
         }
         val custom = personality.trim().take(2_000)
+        val shouldAppendCustom = custom.isNotBlank() && (mode == "CUSTOM" || custom != DEFAULT_PERSONALITY)
         return buildString {
             append(modeStyle)
             append(' ')
             append(languageStyle)
-            if (custom.isNotBlank()) {
+            if (shouldAppendCustom) {
                 append(" Additional Voice Studio personality instructions: ")
                 append(custom)
             }
