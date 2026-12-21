@@ -120,6 +120,9 @@ internal fun VoiceStudioSettings() {
     }
 
 
+    // Stage the new Hindi/Hinglish model without switching production speech before its driver is verified.
+    IndusPocketTtsAssetsCard()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -132,8 +135,8 @@ internal fun VoiceStudioSettings() {
             }
             Text("KayAI production voice uses its own on-device neural speech runtime. Android / Google Text-to-Speech is not used as a fallback.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.HorizontalDivider()
-            Text("KayAI Neural Voice Engine", fontWeight = FontWeight.SemiBold)
-            Text("Kokoro multilingual neural TTS • Hindi + English • on-device after model download. Model size is about 295 MB; first download needs internet. The model is separate from the APK.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Legacy Kokoro Engine (temporary)", fontWeight = FontWeight.SemiBold)
+            Text("Existing Kokoro engine remains active until Indus ONNX inference is implemented and verified on this phone. Do not remove its runtime yet, or Live Voice would lose speech output.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Text("Processing mode", fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
