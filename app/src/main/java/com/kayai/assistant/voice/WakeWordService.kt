@@ -26,6 +26,7 @@ import com.kayai.assistant.security.SecureSecretStore
 import com.kayai.assistant.voice.KayAiNeuralVoice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -175,10 +176,12 @@ class WakeWordService : Service(), RecognitionListener {
             try {
                 startBargeInMonitor()
                 KayAiNeuralVoice.speakPreview(this@WakeWordService, message.take(500), isHindi, speed)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.e("KayAI-WakeWord", "Neural voice playback failed; Android TTS fallback is disabled.", failure)
             } finally {
-                finishSpeech()
+                if (isSpeaking && !stopped.get()) finishSpeech()
             }
         }
     }
