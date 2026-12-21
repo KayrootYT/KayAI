@@ -132,7 +132,15 @@ class LocalVoiceLearningStore(context: Context) {
         }
         val sample = Sample(target.name, target.length(), target.lastModified(), cleanTranscript)
         val manifest = readSamplesManifest()
-        manifest.put(JSONObject().put("name", sample.name).put("transcript", cleanTranscript).put("addedAt", sample.addedAt))
+        manifest.put(
+            JSONObject()
+                .put("name", sample.name)
+                .put("transcript", cleanTranscript)
+                .put("addedAt", sample.addedAt)
+                .put("sampleRateHz", SttSampleRecorder.SAMPLE_RATE)
+                .put("channels", 1)
+                .put("encoding", "pcm_s16le")
+        )
         prefs.edit().putString(KEY_SAMPLES, manifest.toString()).apply()
         source.delete()
         return sample
@@ -173,6 +181,9 @@ class LocalVoiceLearningStore(context: Context) {
                         .put("transcript", transcript)
                         .put("sizeBytes", file.length())
                         .put("addedAt", item.optLong("addedAt"))
+                        .put("sampleRateHz", item.optInt("sampleRateHz", 0))
+                        .put("channels", item.optInt("channels", 0))
+                        .put("encoding", item.optString("encoding", "source_format_unknown"))
                 )
             }
             require(entries.length() > 0) { "Add at least one labeled audio sample before exporting." }
@@ -180,6 +191,8 @@ class LocalVoiceLearningStore(context: Context) {
                 .put("schemaVersion", 1)
                 .put("dataset", "KayAI Hindi-English STT")
                 .put("languages", JSONArray().put("Hindi").put("Hinglish").put("English"))
+                .put("recordedAudioProfile", "16000 Hz mono PCM16 little-endian")
+                .put("importedAudioNote", "Imported source files retain their original encoding and may require preprocessing.")
                 .put("createdAt", System.currentTimeMillis())
                 .put("sampleCount", entries.length())
                 .put("samples", entries)
