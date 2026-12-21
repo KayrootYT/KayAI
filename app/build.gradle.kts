@@ -94,8 +94,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    // Matches the ONNX Runtime version used by the published Indus CPU fixtures.
-    // This also provides the ARM64 libonnxruntime.so dependency for the Maya STT JNI bridge.
+    // ONNX Runtime is the inference runtime for a future KayAI-owned model; it does not include model weights.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
