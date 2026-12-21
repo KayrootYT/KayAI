@@ -114,6 +114,30 @@ class LocalVoiceLearningStore(context: Context) {
         return sample
     }
 
+    @Synchronized
+    fun importRecordedWav(source: File, transcript: String): Sample {
+        val cleanTranscript = transcript.trim().replace(Regex("\\s+"), " ").take(2_000)
+        require(cleanTranscript.isNotBlank()) { "Enter the exact spoken words for this recording." }
+        require(source.isFile && source.length() in 45L..MAX_SAMPLE_BYTES) { "The recorded WAV file is missing or exceeds the sample limit." }
+        source.inputStream().use { input ->
+            val header = ByteArray(12)
+            require(input.read(header) == 12 &&
+                String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
+            ) { "Recorded sample is not a valid WAV file." }
+        }
+        val target = File(samples, "${UUID.randomUUID()}.wav")
+        source.inputStream().buffered().use { input ->
+            target.outputStream().buffered().use { output -> input.copyTo(output) }
+        }
+        val sample = Sample(target.name, target.length(), target.lastModified(), cleanTranscript)
+        val manifest = readSamplesManifest()
+        manifest.put(JSONObject().put("name", sample.name).put("transcript", cleanTranscript).put("addedAt", sample.addedAt))
+        prefs.edit().putString(KEY_SAMPLES, manifest.toString()).apply()
+        source.delete()
+        return sample
+    }
+
     fun listSamples(): List<Sample> {
         val manifest = readSamplesManifest()
         val labels = buildMap {
