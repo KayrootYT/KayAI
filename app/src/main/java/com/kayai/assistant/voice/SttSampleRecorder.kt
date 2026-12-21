@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Captures mono 16 kHz PCM16 audio into a standard WAV file for labeled STT data.
+ * Android's session-bound acoustic echo canceller is attached when the device exposes it.
  * No speech recognition, network upload, or model training occurs here.
  */
 class SttSampleRecorder(private val context: Context) {
@@ -24,7 +25,10 @@ class SttSampleRecorder(private val context: Context) {
 
     private val running = AtomicBoolean(false)
     @Volatile private var failure: Throwable? = null
+    @Volatile var echoCancellationStatus: String = "AEC not initialized"
+        private set
     private var recorder: AudioRecord? = null
+    private var echoCanceler: KayAiAcousticEchoCanceler? = null
     private var writer: Thread? = null
     private var captureFile: File? = null
 
@@ -38,8 +42,9 @@ class SttSampleRecorder(private val context: Context) {
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         check(minBuffer > 0) { "This device cannot initialize 16 kHz audio capture." }
+        // VOICE_COMMUNICATION exposes the session to Android's communication audio effects.
         val audio = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
@@ -54,12 +59,17 @@ class SttSampleRecorder(private val context: Context) {
         failure = null
         captureFile = file
         recorder = audio
+        echoCanceler = KayAiAcousticEchoCanceler.attach(audio.audioSessionId).also {
+            echoCancellationStatus = it.status
+        }
         running.set(true)
         try {
             audio.startRecording()
         } catch (t: Throwable) {
             running.set(false)
             recorder = null
+            echoCanceler?.close()
+            echoCanceler = null
             audio.release()
             file.delete()
             throw t
@@ -95,6 +105,8 @@ class SttSampleRecorder(private val context: Context) {
         val audio = recorder
         recorder = null
         runCatching { if (audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop() }
+        echoCanceler?.close()
+        echoCanceler = null
         runCatching { audio?.release() }
         writer?.join(5_000)
         check(writer?.isAlive != true) { "Audio writer did not stop safely; retry after closing Voice Studio." }
@@ -129,6 +141,8 @@ class SttSampleRecorder(private val context: Context) {
         val audio = recorder
         recorder = null
         runCatching { if (audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop() }
+        echoCanceler?.close()
+        echoCanceler = null
         runCatching { audio?.release() }
         runCatching { writer?.join(2_000) }
         writer = null
