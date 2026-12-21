@@ -80,7 +80,7 @@ object KayAiNeuralVoice {
         val destination = modelFile(context, variant)
         destination.parentFile?.mkdirs()
         // Keep only one 295 MB model to avoid doubling app-private storage use.
-        ModelVariant.entries.filter { it != variant }.forEach { old ->
+        ModelVariant.values().filter { it != variant }.forEach { old ->
             modelFile(context, old).let { if (it.exists()) it.delete() }
         }
         if (destination.exists()) destination.delete()
