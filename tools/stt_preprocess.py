@@ -12,6 +12,7 @@ import json
 import math
 import struct
 import wave
+import random
 import zipfile
 from pathlib import Path
 
@@ -56,6 +57,21 @@ def resample_linear(samples: list[float], source_rate: int, target_rate: int) ->
     return result
 
 
+def audio_quality(samples: list[float]) -> dict:
+    if not samples:
+        return {"peak": 0.0, "rms": 0.0, "silenceRatio": 1.0, "clippingRatio": 0.0}
+    peak = max(abs(value) for value in samples)
+    rms = math.sqrt(sum(value * value for value in samples) / len(samples))
+    silence = sum(1 for value in samples if abs(value) < 0.005) / len(samples)
+    clipping = sum(1 for value in samples if abs(value) >= 0.999) / len(samples)
+    return {
+        "peak": round(peak, 5),
+        "rms": round(rms, 5),
+        "silenceRatio": round(silence, 5),
+        "clippingRatio": round(clipping, 5),
+    }
+
+
 def write_pcm16(path: Path, samples: list[float]) -> None:
     peak = max((abs(value) for value in samples), default=0.0)
     gain = min(0.95 / peak, 1.0) if peak > 0 else 1.0
@@ -72,7 +88,7 @@ def write_pcm16(path: Path, samples: list[float]) -> None:
         wav.writeframes(pcm)
 
 
-def prepare(archive_path: Path, output_dir: Path, make_split: bool = False) -> dict:
+def prepare(archive_path: Path, output_dir: Path, make_split: bool = False, split_seed: int = 42) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive_path) as archive:
         try:
@@ -103,6 +119,9 @@ def prepare(archive_path: Path, output_dir: Path, make_split: bool = False) -> d
             normalized = resample_linear(mono, source_rate, TARGET_RATE)
             if len(normalized) < TARGET_RATE // 10:
                 raise ValueError(f"Sample {index}: audio is shorter than 100 ms")
+            quality = audio_quality(normalized)
+            if quality["rms"] < 0.0005:
+                raise ValueError(f"Sample {index}: audio is effectively silent; record it again.")
             output_name = f"audio/{index:06d}.wav"
             write_pcm16(output_dir / output_name, normalized)
             prepared.append({
@@ -113,6 +132,7 @@ def prepare(archive_path: Path, output_dir: Path, make_split: bool = False) -> d
                 "encoding": "pcm_s16le",
                 "durationSeconds": round(len(normalized) / TARGET_RATE, 3),
                 "speakerId": str(item.get("speakerId", "")).strip(),
+                "quality": quality,
             })
 
     result = {
@@ -133,6 +153,7 @@ def prepare(archive_path: Path, output_dir: Path, make_split: bool = False) -> d
                 "Add speakerId values to manifest.json before using --split."
             )
         speakers = sorted({sample["speakerId"] for sample in prepared})
+        random.Random(split_seed).shuffle(speakers)
         if len(speakers) < 3:
             raise ValueError("At least 3 distinct speakers are required for train/validation/test split.")
         # Deterministic speaker-level partition; no speaker can cross a split.
@@ -164,10 +185,12 @@ def main() -> None:
     parser.add_argument("dataset_zip", type=Path)
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("--split", action="store_true", help="create speaker-isolated train/validation/test labels")
+    parser.add_argument("--seed", type=int, default=42, help="deterministic speaker split seed (default: 42)")
     args = parser.parse_args()
-    result = prepare(args.dataset_zip, args.output_dir, args.split)
+    result = prepare(args.dataset_zip, args.output_dir, args.split, args.seed)
     print(f"Prepared {result['sampleCount']} samples in {args.output_dir}")
-    print("Audio: 16 kHz mono PCM16. This is preprocessing, not model training.")
+    print("Audio: 16 kHz mono PCM16. Quality metrics are included in the manifest.")
+    print("This is preprocessing, not model training.")
 
 
 if __name__ == "__main__":
