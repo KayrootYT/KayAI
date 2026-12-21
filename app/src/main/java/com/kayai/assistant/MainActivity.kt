@@ -1,5 +1,7 @@
 package com.kayai.assistant
 
+import com.kayai.assistant.voice.KayAiNeuralVoice
+
 import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -110,7 +112,6 @@ import com.kayai.assistant.security.SecureSecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import java.util.Locale
 
@@ -563,9 +564,6 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
     val store = remember { ChatStore(context) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var draft by remember { mutableStateOf("") }
-    var ttsReady by remember { mutableStateOf(false) }
-    val tts = remember { TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS } }
-    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
@@ -584,8 +582,15 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
             val actionReply = ChatMessage(System.currentTimeMillis() + 1, phoneAction.message, false)
             messages.add(actionReply)
             store.append(StoredMessage(actionReply.id, actionReply.text, false, actionReply.id))
-            if (speakReply && ttsReady) {
-                tts.speak(phoneAction.message, TextToSpeech.QUEUE_FLUSH, null, "kayai-phone-action")
+            if (speakReply) {
+                if (KayAiNeuralVoice.isModelInstalled(context)) {
+                    scope.launch {
+                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", android.content.Context.MODE_PRIVATE)
+                        val isHindi = voicePrefs.getString("language", "hinglish") == "hindi" || phoneAction.message.any { it.code in 0x0900..0x097F }
+                        runCatching { KayAiNeuralVoice.speakPreview(context, phoneAction.message.take(500), isHindi, voicePrefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)) }
+                            .onFailure { error = "KayAI neural voice failed: " + (it.message ?: "unknown error") }
+                    }
+                } else error = "Download KayAI neural voice in Voice Studio to hear spoken replies. Google/device TTS is disabled."
             }
             return
         }
@@ -640,10 +645,12 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                 messages.add(reply)
                 store.append(StoredMessage(reply.id, reply.text, false, reply.id))
-                if (speakReply && ttsReady) {
-                    val speechLocale = if (answer.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                    if (tts.isLanguageAvailable(speechLocale) >= TextToSpeech.LANG_AVAILABLE) tts.language = speechLocale
-                    tts.speak(answer.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-voice-reply")
+                if (speakReply) {
+                    if (KayAiNeuralVoice.isModelInstalled(context)) {
+                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", android.content.Context.MODE_PRIVATE)
+                        val isHindi = voicePrefs.getString("language", "hinglish") == "hindi" || answer.any { it.code in 0x0900..0x097F }
+                        KayAiNeuralVoice.speakPreview(context, answer.take(500), isHindi, voicePrefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f))
+                    } else error = "Download KayAI neural voice in Voice Studio to hear spoken replies. Google/device TTS is disabled."
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 error = "Response cancelled."

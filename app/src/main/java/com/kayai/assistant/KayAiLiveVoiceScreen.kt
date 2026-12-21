@@ -11,8 +11,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -188,8 +186,6 @@ private class LiveVoiceEngine(
     private val released = AtomicBoolean(false)
     private val history = mutableListOf<GeminiTurn>()
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var started = false
     private var listening = false
     private var waitingForAnswer = false
@@ -210,32 +206,9 @@ private class LiveVoiceEngine(
             onState(LiveVoiceUiState(phase = LiveVoicePhase.ERROR, error = "Speech recognition is unavailable on this device."))
             return
         }
-        if (tts == null) {
-            tts = TextToSpeech(context) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-                if (started && ttsReady && !waitingForAnswer) startListening()
-            }
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) {
-                    handler.post {
-                        if (started && !released.get() && isSpeaking) {
-                            isSpeaking = false
-                            onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
-                            startListening()
-                        }
-                    }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    handler.post {
-                        if (started && isSpeaking) {
-                            isSpeaking = false
-                            startListening()
-                        }
-                    }
-                }
-            })
+        if (!KayAiNeuralVoice.isModelInstalled(context)) {
+            onState(LiveVoiceUiState(phase = LiveVoicePhase.ERROR, error = "KayAI neural voice model is not installed. Open Voice Studio and download it; Google/device voice is disabled."))
+            return
         }
         ensureRecognizer()
         onState(LiveVoiceUiState(phase = LiveVoicePhase.LISTENING))
@@ -326,7 +299,7 @@ private class LiveVoiceEngine(
             history += GeminiTurn("user", text)
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
-            if (ttsReady || KayAiNeuralVoice.isModelInstalled(context)) {
+            if (KayAiNeuralVoice.isModelInstalled(context)) {
                 speakReply(phoneAction.message)
             } else {
                 onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
@@ -342,7 +315,7 @@ private class LiveVoiceEngine(
                 latestResponse = response
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
-                if (started && (ttsReady || KayAiNeuralVoice.isModelInstalled(context))) {
+                if (started && KayAiNeuralVoice.isModelInstalled(context)) {
                     speakReply(response)
                 } else if (started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
@@ -378,14 +351,6 @@ private class LiveVoiceEngine(
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Exception) {
-                    if (started && ttsReady) {
-                        val prefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-                        val locale = if (message.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-                        tts?.setLanguage(locale)
-                        tts?.setSpeechRate(prefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
-                        tts?.speak(message.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-fallback-" + System.currentTimeMillis())
-                        return@launch
-                    }
                     isSpeaking = false
                     onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Neural voice failed: " + (failure.message ?: "unknown error")))
                     if (started) handler.postDelayed({ startListening() }, 900)
@@ -398,11 +363,9 @@ private class LiveVoiceEngine(
                 }
             }
         } else {
-            val prefs = context.getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
-            val locale = if (message.any { it.code in 0x0900..0x097F }) Locale("hi", "IN") else Locale("en", "IN")
-            tts?.setLanguage(locale)
-            tts?.setSpeechRate(prefs.getFloat("speed", 1f).coerceIn(0.7f, 1.2f))
-            tts?.speak(message.take(2500), TextToSpeech.QUEUE_FLUSH, null, "kayai-live-" + System.currentTimeMillis())
+            isSpeaking = false
+            onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "KayAI neural voice model is missing. Download it in Voice Studio; device TTS is disabled."))
+            if (started) startListening()
         }
     }
 
@@ -422,7 +385,6 @@ private class LiveVoiceEngine(
         isSpeaking = false
         neuralSpeechJob?.cancel()
         neuralSpeechJob = null
-        runCatching { tts?.stop() }
     }
 
     fun interruptAndListen() {
@@ -456,8 +418,6 @@ private class LiveVoiceEngine(
         runCatching { recognizer?.cancel(); recognizer?.destroy() }
         recognizer = null
         stopCurrentSpeech()
-        tts?.shutdown()
-        tts = null
         scope.cancel()
     }
 }

@@ -1,6 +1,5 @@
 package com.kayai.assistant
 
-import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.app.DownloadManager
@@ -29,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +68,6 @@ internal fun VoiceStudioSettings() {
     var speed by remember { mutableStateOf(prefs.getFloat(KayAiVoiceProfile.SPEED, 1f)) }
     var menuOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     val coroutineScope = rememberCoroutineScope()
     var modelDownloadId by remember {
         val savedId = prefs.getLong("kokoro_download_id", -1L)
@@ -121,14 +118,6 @@ internal fun VoiceStudioSettings() {
         }
     }
 
-    DisposableEffect(Unit) {
-        val engine = TextToSpeech(context) { result ->
-            status = if (result == TextToSpeech.SUCCESS) "KayAI device voice is ready."
-            else "Android speech engine is unavailable on this device."
-        }
-        tts = engine
-        onDispose { runCatching { engine.stop(); engine.shutdown() }; tts = null }
-    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -140,7 +129,7 @@ internal fun VoiceStudioSettings() {
                 Icon(Icons.Outlined.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(" KayAI Voice Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
-            Text("KayAI uses Android's installed speech engine for voice output. No third-party voice API or external voice key is used.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("KayAI production voice uses its own on-device neural speech runtime. Android / Google Text-to-Speech is not used as a fallback.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.HorizontalDivider()
             Text("KayAI Neural Voice Engine", fontWeight = FontWeight.SemiBold)
             Text("Kokoro multilingual neural TTS • Hindi + English • on-device after model download. Model size is about 295 MB; first download needs internet. The model is separate from the APK.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -260,23 +249,7 @@ internal fun VoiceStudioSettings() {
                     Spacer(Modifier.size(6.dp))
                     Text("Save character")
                 }
-                OutlinedButton(onClick = {
-                    val engine = tts
-                    if (engine == null) {
-                        status = "Device speech engine is still starting."
-                    } else {
-                        val locale = if (language == "hindi") Locale("hi", "IN") else Locale("en", "IN")
-                        val languageResult = engine.setLanguage(locale)
-                        if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                            status = "Selected language voice data is not installed. Install it in Android Text-to-speech settings."
-                        } else {
-                            engine.setSpeechRate(speed)
-                            val sample = if (language == "hindi") "नमस्ते! मैं KayAI हूँ। बताइए, आज मैं आपकी क्या मदद करूँ?" else "Namaste! Main KayAI hoon. Bataiye, aaj main aapki kya madad karoon?"
-                            engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "kayai-voice-preview")
-                            status = "Playing preview with the voice installed on this device."
-                        }
-                    }
-                }) { Text("Preview device voice") }
+
             }
             status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         }
