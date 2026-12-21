@@ -1,5 +1,7 @@
 package com.kayai.assistant
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.kayai.assistant.voice.LocalVoiceLearningStore
+import com.kayai.assistant.voice.SttSampleRecorder
 
 private object KayAiVoiceProfile {
     const val PREFS = "kayai_voice_studio"
@@ -58,6 +62,16 @@ internal fun VoiceStudioSettings() {
     var trainingSamples by remember { mutableStateOf(learningStore.listSamples()) }
     var sampleTranscript by remember { mutableStateOf("") }
     var learningStatus by remember { mutableStateOf<String?>(null) }
+    var isRecording by remember { mutableStateOf(false) }
+    val sampleRecorder = remember { SttSampleRecorder(context) }
+    val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. Speak naturally, then stop and save." }
+            .onFailure { learningStatus = it.message ?: "Could not start microphone recording." }
+        else learningStatus = "Microphone permission is required to record STT samples."
+    }
+    androidx.compose.runtime.DisposableEffect(sampleRecorder) {
+        onDispose { sampleRecorder.cancel() }
+    }
     val samplePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching { learningStore.importSample(uri, sampleTranscript) }
             .onSuccess { trainingSamples = learningStore.listSamples(); sampleTranscript = ""; learningStatus = "Labeled STT sample saved privately." }
@@ -97,6 +111,39 @@ internal fun VoiceStudioSettings() {
                     trainingSamples = emptyList()
                     learningStatus = "Local STT dataset samples and transcript examples cleared."
                 }, enabled = trainingSamples.isNotEmpty() || learningStore.learnedTranscriptCount() > 0) { Text("Clear data") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            runCatching { sampleRecorder.start(); isRecording = true; learningStatus = "Recording 16 kHz mono audio. Speak naturally, then stop and save." }
+                                .onFailure { learningStatus = it.message ?: "Could not start microphone recording." }
+                        } else recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    enabled = !isRecording && sampleTranscript.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Record sample") }
+                Button(
+                    onClick = {
+                        runCatching {
+                            val wav = sampleRecorder.stop()
+                            learningStore.importRecordedWav(wav, sampleTranscript)
+                        }.onSuccess {
+                            isRecording = false
+                            trainingSamples = learningStore.listSamples()
+                            sampleTranscript = ""
+                            learningStatus = "Recorded WAV saved with transcript. Audio is 16 kHz mono PCM16."
+                        }.onFailure {
+                            isRecording = false
+                            learningStatus = it.message ?: "Could not save the recording."
+                        }
+                    },
+                    enabled = isRecording,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Stop & save") }
+            }
+            if (isRecording) {
+                Text("Recording in progress • 16 kHz mono • private on-device capture", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
             OutlinedButton(
                 onClick = { exportPicker.launch("kayai-stt-dataset.zip") },

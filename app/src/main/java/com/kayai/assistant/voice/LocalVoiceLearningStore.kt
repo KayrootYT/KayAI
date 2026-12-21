@@ -114,6 +114,38 @@ class LocalVoiceLearningStore(context: Context) {
         return sample
     }
 
+    @Synchronized
+    fun importRecordedWav(source: File, transcript: String): Sample {
+        val cleanTranscript = transcript.trim().replace(Regex("\\s+"), " ").take(2_000)
+        require(cleanTranscript.isNotBlank()) { "Enter the exact spoken words for this recording." }
+        require(source.isFile && source.length() in 45L..MAX_SAMPLE_BYTES) { "The recorded WAV file is missing or exceeds the sample limit." }
+        source.inputStream().use { input ->
+            val header = ByteArray(12)
+            require(input.read(header) == 12 &&
+                String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
+            ) { "Recorded sample is not a valid WAV file." }
+        }
+        val target = File(samples, "${UUID.randomUUID()}.wav")
+        source.inputStream().buffered().use { input ->
+            target.outputStream().buffered().use { output -> input.copyTo(output) }
+        }
+        val sample = Sample(target.name, target.length(), target.lastModified(), cleanTranscript)
+        val manifest = readSamplesManifest()
+        manifest.put(
+            JSONObject()
+                .put("name", sample.name)
+                .put("transcript", cleanTranscript)
+                .put("addedAt", sample.addedAt)
+                .put("sampleRateHz", SttSampleRecorder.SAMPLE_RATE)
+                .put("channels", 1)
+                .put("encoding", "pcm_s16le")
+        )
+        prefs.edit().putString(KEY_SAMPLES, manifest.toString()).apply()
+        source.delete()
+        return sample
+    }
+
     fun listSamples(): List<Sample> {
         val manifest = readSamplesManifest()
         val labels = buildMap {
@@ -149,6 +181,9 @@ class LocalVoiceLearningStore(context: Context) {
                         .put("transcript", transcript)
                         .put("sizeBytes", file.length())
                         .put("addedAt", item.optLong("addedAt"))
+                        .put("sampleRateHz", item.optInt("sampleRateHz", 0))
+                        .put("channels", item.optInt("channels", 0))
+                        .put("encoding", item.optString("encoding", "source_format_unknown"))
                 )
             }
             require(entries.length() > 0) { "Add at least one labeled audio sample before exporting." }
@@ -156,6 +191,8 @@ class LocalVoiceLearningStore(context: Context) {
                 .put("schemaVersion", 1)
                 .put("dataset", "KayAI Hindi-English STT")
                 .put("languages", JSONArray().put("Hindi").put("Hinglish").put("English"))
+                .put("recordedAudioProfile", "16000 Hz mono PCM16 little-endian")
+                .put("importedAudioNote", "Imported source files retain their original encoding and may require preprocessing.")
                 .put("createdAt", System.currentTimeMillis())
                 .put("sampleCount", entries.length())
                 .put("samples", entries)
