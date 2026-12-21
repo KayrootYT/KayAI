@@ -56,10 +56,11 @@ internal fun VoiceStudioSettings() {
     val learningStore = remember { LocalVoiceLearningStore(context) }
     var autoLearning by remember { mutableStateOf(learningStore.isAutoLearningEnabled()) }
     var trainingSamples by remember { mutableStateOf(learningStore.listSamples()) }
+    var sampleTranscript by remember { mutableStateOf("") }
     var learningStatus by remember { mutableStateOf<String?>(null) }
     val samplePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { learningStore.importSample(uri) }
-            .onSuccess { trainingSamples = learningStore.listSamples(); learningStatus = "Audio/video sample saved privately for KayAI STT dataset preparation." }
+        if (uri != null) runCatching { learningStore.importSample(uri, sampleTranscript) }
+            .onSuccess { trainingSamples = learningStore.listSamples(); sampleTranscript = ""; learningStatus = "Labeled STT sample saved privately." }
             .onFailure { learningStatus = it.message ?: "Could not import this sample." }
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)) {
@@ -72,9 +73,15 @@ internal fun VoiceStudioSettings() {
             androidx.compose.material3.HorizontalDivider()
             Text("KayAI STT dataset", fontWeight = FontWeight.SemiBold)
             Text("Apne Hindi, Hinglish aur English speech recordings import karein. Files app-private no-backup storage mein rehti hain. Import karna dataset preparation hai — isse model weights automatically train ya update nahi hote.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            Text("Imported audio/video: " + trainingSamples.size, style = MaterialTheme.typography.bodyMedium)
+            Text("Labeled audio samples: " + trainingSamples.count { it.transcript.isNotBlank() } + " / " + trainingSamples.size, style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = sampleTranscript, onValueChange = { sampleTranscript = it.take(2_000) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Exact words spoken in next audio") },
+                supportingText = { Text("Required ground-truth transcript for supervised STT dataset preparation.") },
+                minLines = 2, maxLines = 4
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { samplePicker.launch(arrayOf("audio/*", "video/*")) }) { Text("Import STT samples") }
+                Button(onClick = { samplePicker.launch(arrayOf("audio/*", "video/*")) }, enabled = sampleTranscript.isNotBlank()) { Text("Import labeled sample") }
                 TextButton(onClick = {
                     learningStore.clearAll()
                     trainingSamples = emptyList()
@@ -86,6 +93,7 @@ internal fun VoiceStudioSettings() {
                     Column(Modifier.weight(1f)) {
                         Text(item.name, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         Text("${item.sizeBytes / (1024 * 1024)} MB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.transcript.ifBlank { "No transcript label" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
                     TextButton(onClick = {
                         runCatching { learningStore.deleteSample(item.name) }
