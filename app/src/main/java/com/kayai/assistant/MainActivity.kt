@@ -1,6 +1,5 @@
 package com.kayai.assistant
 
-import com.kayai.assistant.voice.KayAiNeuralVoice
 
 import android.os.Bundle
 import android.content.Intent
@@ -114,7 +113,6 @@ import com.kayai.assistant.data.StoredMessage
 import com.kayai.assistant.security.SecureSecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import java.util.Locale
 
@@ -183,23 +181,7 @@ private fun KayAiApp() {
     var voiceError by remember { mutableStateOf<String?>(null) }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var featureDestination by remember { mutableStateOf<String?>(null) }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-        if (result.resultCode == android.app.Activity.RESULT_OK && spoken.isNotBlank()) { pendingVoicePrompt = spoken; destination = Destination.CHAT; featureDestination = null }
-        else if (result.resultCode == android.app.Activity.RESULT_OK) voiceError = "I could not hear that. Tap the mic and try again."
-    }
     LaunchedEffect(voiceError) { voiceError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); voiceError = null } }
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                if (Build.VERSION.SDK_INT >= 34) { putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true); putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("en-IN", "hi-IN")) }
-            }
-            runCatching { speechLauncher.launch(intent) }.onFailure { voiceError = it.message ?: "Speech recognition is unavailable on this device." }
-        } else voiceError = "Microphone permission is required for voice input."
-    }
     val savedProviderId = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE).getString("provider_id", "gemini") ?: "gemini"
     val initialProvider = AiProvider.fromId(savedProviderId)
     var providerConfigured by remember {
@@ -544,7 +526,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
 
-    fun sendPrompt(prompt: String, speakReply: Boolean) {
+    fun sendPrompt(prompt: String) {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty() || busy) return
         draft = ""
@@ -557,16 +539,6 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
             val actionReply = ChatMessage(System.currentTimeMillis() + 1, phoneAction.message, false)
             messages.add(actionReply)
             store.append(StoredMessage(actionReply.id, actionReply.text, false, actionReply.id))
-            if (speakReply) {
-                if (KayAiNeuralVoice.isModelInstalled(context)) {
-                    scope.launch {
-                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", android.content.Context.MODE_PRIVATE)
-                        val isHindi = voicePrefs.getString("language", "hinglish") == "hindi" || phoneAction.message.any { it.code in 0x0900..0x097F }
-                        runCatching { KayAiNeuralVoice.speakPreview(context, phoneAction.message.take(500), isHindi, voicePrefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)) }
-                            .onFailure { error = "KayAI neural voice failed: " + (it.message ?: "unknown error") }
-                    }
-                } else error = "Download KayAI neural voice in Voice Studio to hear spoken replies. Google/device TTS is disabled."
-            }
             return
         }
         val userMessage = ChatMessage(System.currentTimeMillis(), cleanPrompt, true)
@@ -624,13 +596,6 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                 messages.add(reply)
                 store.append(StoredMessage(reply.id, reply.text, false, reply.id))
-                if (speakReply) {
-                    if (KayAiNeuralVoice.isModelInstalled(context)) {
-                        val voicePrefs = context.getSharedPreferences("kayai_voice_studio", android.content.Context.MODE_PRIVATE)
-                        val isHindi = voicePrefs.getString("language", "hinglish") == "hindi" || answer.any { it.code in 0x0900..0x097F }
-                        KayAiNeuralVoice.speakPreview(context, answer.take(500), isHindi, voicePrefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f))
-                    } else error = "Download KayAI neural voice in Voice Studio to hear spoken replies. Google/device TTS is disabled."
-                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 error = "Response cancelled."
                 throw cancelled
@@ -645,7 +610,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
 
     LaunchedEffect(initialPrompt) {
         if (!initialPrompt.isNullOrBlank()) {
-            sendPrompt(initialPrompt, true)
+            sendPrompt(initialPrompt)
             onInitialPromptConsumed()
         }
     }
@@ -690,7 +655,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 }
             } else {
                 Button(
-                    onClick = { sendPrompt(draft, false) },
+                    onClick = { sendPrompt(draft) },
                     enabled = draft.isNotBlank(), modifier = Modifier.padding(start = 6.dp)
                 ) { Icon(Icons.Outlined.Send, contentDescription = "Send message") }
             }
@@ -937,11 +902,11 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                     Icon(Icons.Outlined.Mic, contentDescription = null, tint = Accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("Hey Kay wake word", fontWeight = FontWeight.SemiBold)
-                        Text(if (wakeEnabled) "Listening service is enabled" else "Screen-off listening is disabled", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text("Paused until KayAI own STT model is ready", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(if (wakeEnabled) "ON" else "OFF", color = if (wakeEnabled) Color(0xFF8DD9D0) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Say “Hey Kay”, “Hello Kay” or “Wake up Kay”. The microphone stays active while this visible service runs and may use extra battery. Speech recognition availability and offline language packs depend on your phone.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Wake-word listening is intentionally paused. It will be reconnected to KayAI’s own Hindi-English STT model after the model and on-device inference are ready.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val permissions = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
@@ -955,7 +920,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                                 wakeStatus = "Wake-word service started."
                             }.onFailure { wakeStatus = it.message ?: "Could not start voice service." }
                         } else wakePermissionLauncher.launch(missing.toTypedArray())
-                    }, enabled = !wakeEnabled) { Text("Enable wake word") }
+                    }, enabled = false) { Text("Paused — STT model pending") }
                     OutlinedButton(onClick = {
                         context.startService(Intent(context, com.kayai.assistant.voice.WakeWordService::class.java).setAction(com.kayai.assistant.voice.WakeWordService.ACTION_STOP))
                         wakeEnabled = false
