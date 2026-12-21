@@ -199,6 +199,8 @@ private class LiveVoiceEngine(
     private var latestResponse = ""
     private var answerJob: Job? = null
     private var neuralSpeechJob: Job? = null
+    // Fences off late network/TTS completions after an interrupt or newer user turn.
+    private var turnGeneration: Long = 0L
 
     fun start() {
         if (released.get() || started) return
@@ -295,6 +297,7 @@ private class LiveVoiceEngine(
         if (!started || waitingForAnswer) return
         // Transcript-based style learning is opt-in and remains in the app-private folder.
         runCatching { LocalVoiceLearningStore(context).recordApprovedTranscript(text) }
+        val turnId = ++turnGeneration
         waitingForAnswer = true
         latestTranscript = text
         chatStore.append(StoredMessage(System.currentTimeMillis(), text, true, System.currentTimeMillis()))
@@ -307,7 +310,7 @@ private class LiveVoiceEngine(
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
             if (KayAiNeuralVoice.isModelInstalled(context)) {
-                speakReply(phoneAction.message)
+                speakReply(phoneAction.message, turnId)
             } else {
                 onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                 startListening()
@@ -319,12 +322,13 @@ private class LiveVoiceEngine(
         answerJob = scope.launch {
             try {
                 val response = FeatureAiService.generateConversationResponse(context, history.toList())
+                if (turnId != turnGeneration || !started || released.get()) return@launch
                 latestResponse = response
                 chatStore.append(StoredMessage(System.currentTimeMillis(), response, false, System.currentTimeMillis()))
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
                 if (started && KayAiNeuralVoice.isModelInstalled(context)) {
-                    speakReply(response)
+                    speakReply(response, turnId)
                 } else if (started) {
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
@@ -339,8 +343,8 @@ private class LiveVoiceEngine(
         }
     }
 
-    private fun speakReply(message: String) {
-        if (!started || message.isBlank()) return
+    private fun speakReply(message: String, turnId: Long) {
+        if (!started || released.get() || turnId != turnGeneration || message.isBlank()) return
         isSpeaking = true
         onState(LiveVoiceUiState(LiveVoicePhase.SPEAKING, latestTranscript, latestResponse))
         if (KayAiNeuralVoice.isModelInstalled(context)) {
@@ -359,12 +363,13 @@ private class LiveVoiceEngine(
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Exception) {
+                    if (turnId != turnGeneration || released.get()) return@launch
                     isSpeaking = false
                     onState(LiveVoiceUiState(LiveVoicePhase.ERROR, latestTranscript, latestResponse, "Neural voice failed: " + (failure.message ?: "unknown error")))
                     if (started) handler.postDelayed({ startListening() }, 900)
                     return@launch
                 }
-                if (started && isSpeaking) {
+                if (turnId == turnGeneration && started && !released.get() && isSpeaking) {
                     isSpeaking = false
                     onState(LiveVoiceUiState(LiveVoicePhase.LISTENING, latestTranscript, latestResponse))
                     startListening()
@@ -397,6 +402,7 @@ private class LiveVoiceEngine(
 
     fun interruptAndListen() {
         if (released.get()) return
+        turnGeneration += 1
         stopCurrentSpeech()
         answerJob?.cancel()
         answerJob = null
@@ -409,6 +415,7 @@ private class LiveVoiceEngine(
     }
 
     fun stop() {
+        turnGeneration += 1
         started = false
         waitingForAnswer = false
         answerJob?.cancel()
@@ -422,6 +429,7 @@ private class LiveVoiceEngine(
     fun release() {
         if (!released.compareAndSet(false, true)) return
         started = false
+        turnGeneration += 1
         handler.removeCallbacksAndMessages(null)
         runCatching { recognizer?.cancel(); recognizer?.destroy() }
         recognizer = null
