@@ -109,8 +109,25 @@ internal fun IndusPocketTtsAssetsCard() {
                     onClick = {
                         status = "${IndusPocketTtsAssets.installedCount(context)} of 7 model assets passed checks."
                     },
-                    enabled = !downloading
+                    enabled = !downloading && !inspecting
                 ) { Text("Check files") }
+                OutlinedButton(
+                    onClick = {
+                        inspecting = true
+                        status = "Opening ONNX graphs one at a time and reading their real tensor metadata…"
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { IndusPocketTtsGraphInspector.inspect(context) }
+                            }
+                            status = result.fold(
+                                onSuccess = { "ONNX graph preflight passed. No speech generated yet.\\n" + it },
+                                onFailure = { "ONNX graph preflight failed: " + (it.message ?: "unknown error") }
+                            )
+                            inspecting = false
+                        }
+                    },
+                    enabled = !downloading && !inspecting && IndusPocketTtsAssets.isComplete(context)
+                ) { Text(if (inspecting) "Inspecting…" else "Inspect ONNX") }
             }
             Text(
                 "Model license: CC BY 4.0. Attribution and upstream responsible-use terms must be retained.",
