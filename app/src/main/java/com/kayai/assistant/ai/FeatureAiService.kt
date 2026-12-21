@@ -2,6 +2,7 @@ package com.kayai.assistant.ai
 
 import android.content.Context
 import com.kayai.assistant.security.SecureSecretStore
+import com.kayai.assistant.voice.LocalVoiceLearningStore
 
 /** Shared BYOK entry point for non-chat AI tools. */
 object FeatureAiService {
@@ -50,8 +51,10 @@ object FeatureAiService {
             "adaptive" -> "Mirror the user language mix. Write Hindi words in Devanagari and English words in Latin script so the speech engine can switch voices naturally."
             else -> "Use natural Indian Hinglish, not stiff translation. Write Hindi words in Devanagari and English words in Latin script; keep the sentence conversational and code-switched."
         }
+        val learnedStyle = runCatching { LocalVoiceLearningStore(appContext).speakingStyleHints() }.getOrDefault("")
         val voiceProfile = "$modeStyle $languageStyle " +
-            (if (customStyle.isNotBlank()) "Additional personality preferences: $customStyle" else "")
+            (if (customStyle.isNotBlank()) "Additional personality preferences: $customStyle" else "") +
+            (if (learnedStyle.isNotBlank()) " Local voice-learning profile: $learnedStyle" else "")
         val boundedHistory = history.takeLast(24).map { turn ->
             if (turn.role == "user") turn.copy(text = turn.text.take(8_000))
             else turn.copy(text = turn.text.take(4_000))
