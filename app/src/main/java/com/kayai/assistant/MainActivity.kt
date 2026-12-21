@@ -104,6 +104,8 @@ import androidx.compose.ui.unit.dp
 import com.kayai.assistant.ai.AiProvider
 import com.kayai.assistant.ai.GeminiClient
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.ai.KayAiAgentPlanner
+import com.kayai.assistant.ai.KayAiAgentRuntime
 import com.kayai.assistant.ai.ProviderApiClient
 import com.kayai.assistant.data.ChatStore
 import com.kayai.assistant.data.MemoryStore
