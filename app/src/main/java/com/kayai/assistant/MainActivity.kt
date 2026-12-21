@@ -418,11 +418,6 @@ private fun HomeScreen(
             HomeInfoTile("Mood", "Kaisa ho?", "Talk to KayAI", Modifier.weight(1f), openMood)
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeInfoTile("Aaj", dateLabel, monthLabel, Modifier.weight(1f))
-            HomeInfoTile("AI", if (providerConfigured) "Ready" else "Setup", "Your assistant", Modifier.weight(1f), openSettings)
-        }
-
         Surface(
             modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp)),
             shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceVariant
