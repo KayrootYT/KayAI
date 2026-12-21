@@ -106,6 +106,7 @@ import com.kayai.assistant.ai.GeminiClient
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.ai.KayAiAgentPlanner
 import com.kayai.assistant.ai.KayAiAgentRuntime
+import com.kayai.assistant.ai.KayAiVoiceProfile
 import com.kayai.assistant.ai.ProviderApiClient
 import com.kayai.assistant.data.ChatStore
 import com.kayai.assistant.data.MemoryStore
@@ -264,7 +265,13 @@ private fun KayAiApp() {
                     openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT }
                 )
                 Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
-                Destination.VOICE -> KayAiLiveVoiceScreen(onClose = { destination = Destination.HOME })
+                Destination.VOICE -> KayAiLiveVoiceScreen(
+                    onClose = { destination = Destination.HOME },
+                    onSendToChat = { transcript ->
+                        pendingVoicePrompt = "Please respond naturally to this voice message: $transcript"
+                        destination = Destination.CHAT
+                    }
+                )
                 Destination.MEMORY -> MemoryScreen(MemoryStore(context))
                 Destination.SETTINGS -> SettingsScreen(
                     secrets = secrets,
@@ -553,6 +560,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 val key = secrets.get(secretName)
                     ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
                 val featurePrefs = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
+                val voiceProfileInstructions = KayAiVoiceProfile.instructions(context)
                 val assistantRules = buildString {
                     append(featurePrefs.getString("assistant_rules", "").orEmpty().trim().take(3_000))
                     append("\\n[CHARACTER / RESPONSE STYLE]\\n")
@@ -568,6 +576,11 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 val history = messages.takeLast(20).map { message ->
                     val text = if (message.id == userMessage.id) {
                         buildString {
+                            if (voiceProfileInstructions.isNotBlank()) {
+                                append("[VOICE STUDIO PROFILE — apply to every reply]\\n")
+                                append(voiceProfileInstructions)
+                                append("\\n\\n")
+                            }
                             if (assistantRules.isNotBlank()) {
                                 append("Assistant rules (follow these):\\n")
                                 append(assistantRules)
