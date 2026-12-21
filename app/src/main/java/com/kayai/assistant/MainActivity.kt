@@ -1,5 +1,7 @@
 package com.kayai.assistant
 
+import com.kayai.assistant.voice.KayAiNeuralVoice
+
 import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
