@@ -72,7 +72,8 @@ class LocalVoiceLearningStore(context: Context) {
     }
 
     @Synchronized
-    fun importSample(uri: Uri, transcript: String): Sample {
+    fun importSample(uri: Uri, transcript: String, speakerId: String = ""): Sample {
+        val cleanSpeakerId = speakerId.trim().take(80)
         val cleanTranscript = transcript.trim().replace(Regex("\\s+"), " ").take(2_000)
         require(cleanTranscript.isNotBlank()) { "Enter the exact spoken words for this audio sample." }
         val resolver = app.contentResolver
@@ -109,13 +110,14 @@ class LocalVoiceLearningStore(context: Context) {
         }
         val sample = Sample(target.name, target.length(), target.lastModified(), cleanTranscript)
         val manifest = readSamplesManifest()
-        manifest.put(JSONObject().put("name", sample.name).put("transcript", cleanTranscript).put("addedAt", sample.addedAt))
+        manifest.put(JSONObject().put("name", sample.name).put("transcript", cleanTranscript).put("speakerId", cleanSpeakerId).put("addedAt", sample.addedAt))
         prefs.edit().putString(KEY_SAMPLES, manifest.toString()).apply()
         return sample
     }
 
     @Synchronized
-    fun importRecordedWav(source: File, transcript: String): Sample {
+    fun importRecordedWav(source: File, transcript: String, speakerId: String = ""): Sample {
+        val cleanSpeakerId = speakerId.trim().take(80)
         val cleanTranscript = transcript.trim().replace(Regex("\\s+"), " ").take(2_000)
         require(cleanTranscript.isNotBlank()) { "Enter the exact spoken words for this recording." }
         require(source.isFile && source.length() in 45L..MAX_SAMPLE_BYTES) { "The recorded WAV file is missing or exceeds the sample limit." }
@@ -136,6 +138,7 @@ class LocalVoiceLearningStore(context: Context) {
             JSONObject()
                 .put("name", sample.name)
                 .put("transcript", cleanTranscript)
+                .put("speakerId", cleanSpeakerId)
                 .put("addedAt", sample.addedAt)
                 .put("sampleRateHz", SttSampleRecorder.SAMPLE_RATE)
                 .put("channels", 1)
@@ -179,6 +182,7 @@ class LocalVoiceLearningStore(context: Context) {
                     JSONObject()
                         .put("file", "audio/" + file.name)
                         .put("transcript", transcript)
+                        .put("speakerId", item.optString("speakerId", ""))
                         .put("sizeBytes", file.length())
                         .put("addedAt", item.optLong("addedAt"))
                         .put("sampleRateHz", item.optInt("sampleRateHz", 0))
