@@ -902,11 +902,11 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                     Icon(Icons.Outlined.Mic, contentDescription = null, tint = Accent)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("Hey Kay wake word", fontWeight = FontWeight.SemiBold)
-                        Text(if (wakeEnabled) "Listening service is enabled" else "Screen-off listening is disabled", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text("Paused until KayAI own STT model is ready", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(if (wakeEnabled) "ON" else "OFF", color = if (wakeEnabled) Color(0xFF8DD9D0) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Say “Hey Kay”, “Hello Kay” or “Wake up Kay”. The microphone stays active while this visible service runs and may use extra battery. Speech recognition availability and offline language packs depend on your phone.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Wake-word listening is intentionally paused. It will be reconnected to KayAI’s own Hindi-English STT model after the model and on-device inference are ready.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val permissions = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
@@ -920,7 +920,7 @@ private fun SettingsScreen(secrets: SecureSecretStore, onProviderChanged: (Boole
                                 wakeStatus = "Wake-word service started."
                             }.onFailure { wakeStatus = it.message ?: "Could not start voice service." }
                         } else wakePermissionLauncher.launch(missing.toTypedArray())
-                    }, enabled = !wakeEnabled) { Text("Enable wake word") }
+                    }, enabled = false) { Text("Paused — STT model pending") }
                     OutlinedButton(onClick = {
                         context.startService(Intent(context, com.kayai.assistant.voice.WakeWordService::class.java).setAction(com.kayai.assistant.voice.WakeWordService.ACTION_STOP))
                         wakeEnabled = false
