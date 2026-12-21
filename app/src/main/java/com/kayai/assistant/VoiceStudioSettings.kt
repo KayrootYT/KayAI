@@ -96,7 +96,7 @@ internal fun VoiceStudioSettings() {
                 Icon(Icons.Outlined.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(" KayAI Voice Studio · STT Lab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
-            Text("Priority: KayAI ka apna Hindi-English speech-to-text model. Kokoro, MediaPipe TTS, Indus TTS aur Android/Google SpeechRecognizer production path se hata diye gaye hain. Abhi STT model training/inference ready nahi hai; isliye Live Voice transcription filhaal unavailable rahega.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("KayAI offline Hindi, Hinglish aur English STT models ko phone par chala sakta hai. Live Voice mein model download karke record aur transcribe karein. Auto-learning sirf tab recognized text save karta hai jab aap switch ON karte hain. KayAI ka apna fine-tuned model abhi alag training phase mein hai.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.HorizontalDivider()
             Text("KayAI STT dataset", fontWeight = FontWeight.SemiBold)
             Text("Apne Hindi, Hinglish aur English speech recordings import karein. Files app-private no-backup storage mein rehti hain. Import karna dataset preparation hai — isse model weights automatically train ya update nahi hote.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -208,7 +208,7 @@ internal fun VoiceStudioSettings() {
             }
             Text("Saved transcript examples: " + learningStore.learnedTranscriptCount(), style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.HorizontalDivider()
-            Text("Voice character (future TTS)", fontWeight = FontWeight.SemiBold)
+            Text("Voice & conversation style", fontWeight = FontWeight.SemiBold)
             androidx.compose.foundation.layout.Box {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(voiceModes.firstOrNull { it.first == mode }?.second ?: "Chulbuli") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -221,7 +221,7 @@ internal fun VoiceStudioSettings() {
                     OutlinedButton(onClick = { language = item.first }) { Text(if (language == item.first) "✓ " + item.second else item.second) }
                 }
             }
-            OutlinedTextField(value = personality, onValueChange = { personality = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Voice character instructions") }, supportingText = { Text("Saved for the future KayAI speech output engine.") }, minLines = 3, maxLines = 6)
+            OutlinedTextField(value = personality, onValueChange = { personality = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Voice character instructions") }, supportingText = { Text("Applied to Chat replies and Live Voice transcript handoff. Spoken TTS will use this profile when KayAI voice output is implemented.") }, minLines = 3, maxLines = 6)
             Button(onClick = {
                 prefs.edit().putString(KayAiVoiceProfile.MODE, mode).putString(KayAiVoiceProfile.LANGUAGE, language).putString(KayAiVoiceProfile.PERSONALITY, personality.trim()).apply()
                 status = "KayAI voice character saved on this phone."
