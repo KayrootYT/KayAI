@@ -193,7 +193,7 @@ internal fun VoiceStudioSettings() {
             }
             learningStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             androidx.compose.material3.HorizontalDivider()
-            Text("Transcript examples", fontWeight = FontWeight.SemiBold)
+            Text("Automatic transcript learning", fontWeight = FontWeight.SemiBold)
             Text("When enabled, each successful Live Voice transcript is automatically saved locally for later dataset annotation. Only recognized text is saved — not the audio. This does not train or update model weights yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
