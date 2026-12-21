@@ -13,11 +13,14 @@ import java.io.File
  */
 object IndusPocketTtsAssets {
     const val REPOSITORY = "sanjuoo7/indus-pocket-tts-hindi-onnx-inaya-weight8"
-    const val TOTAL_BYTES = 176_870_325L
+    const val TOTAL_BYTES = 176_874_205L
 
     data class Asset(val fileName: String, val bytes: Long) {
         val url: String
             get() = "https://huggingface.co/$REPOSITORY/resolve/main/$fileName"
+
+        fun isValid(file: File): Boolean =
+            file.isFile && if (bytes > 0L) file.length() == bytes else file.length() > 0L
     }
 
     data class DownloadProgress(
@@ -33,13 +36,17 @@ object IndusPocketTtsAssets {
             } else 0
     }
 
+    // bundle.json is required by the published inference contract for all 14
+    // Mimi decoder state shapes. Its exact byte size is intentionally unknown;
+    // a non-empty file is staged and its schema is validated by the driver.
     val assets = listOf(
         Asset("text_conditioner.onnx", 16_388_300L),
         Asset("flow_main_weight_int8.onnx", 76_298_980L),
         Asset("flow_one_step.onnx", 39_093_640L),
         Asset("mimi_decoder.onnx", 41_330_795L),
         Asset("inaya.safetensors", 3_442_480L),
-        Asset("tokenizer.model", 316_130L)
+        Asset("tokenizer.model", 316_130L),
+        Asset("bundle.json", 0L)
     )
 
     fun directory(context: Context): File =
@@ -48,7 +55,7 @@ object IndusPocketTtsAssets {
     fun file(context: Context, asset: Asset): File = File(directory(context), asset.fileName)
 
     fun installedCount(context: Context): Int =
-        assets.count { asset -> file(context, asset).let { it.isFile && it.length() == asset.bytes } }
+        assets.count { asset -> asset.isValid(file(context, asset)) }
 
     fun isComplete(context: Context): Boolean = installedCount(context) == assets.size
 
@@ -58,7 +65,7 @@ object IndusPocketTtsAssets {
         val ids = linkedMapOf<String, Long>()
         assets.forEach { asset ->
             val destination = file(context, asset)
-            if (destination.isFile && destination.length() == asset.bytes) return@forEach
+            if (asset.isValid(destination)) return@forEach
             if (destination.exists()) destination.delete()
             val request = DownloadManager.Request(Uri.parse(asset.url))
                 .setTitle("KayAI · Indus Hindi Voice")
@@ -97,7 +104,7 @@ object IndusPocketTtsAssets {
     fun removeIncomplete(context: Context) {
         assets.forEach { asset ->
             val destination = file(context, asset)
-            if (destination.exists() && destination.length() != asset.bytes) destination.delete()
+            if (destination.exists() && !asset.isValid(destination)) destination.delete()
         }
     }
 }
