@@ -279,7 +279,7 @@ private fun KayAiApp() {
                     openPhoneActions = { featureDestination = "Phone Actions" },
                     openCall = { runCatching { context.startActivity(Intent(Intent.ACTION_DIAL)) }.onFailure { Toast.makeText(context, "Phone dialler unavailable", Toast.LENGTH_SHORT).show() } },
                     openAlarm = { runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }.onFailure { Toast.makeText(context, "Alarm app unavailable", Toast.LENGTH_SHORT).show() } },
-                    openReminders = { pendingVoicePrompt = "Show my upcoming KayAI reminders and help me create a new reminder. Ask me for the reminder text and date/time."; destination = Destination.CHAT },
+                    openReminders = { pendingVoicePrompt = null; destination = Destination.CHAT },
                     openWhatsApp = { launchKnownApp(context, listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp") },
                     openYouTube = { launchKnownApp(context, listOf("com.google.android.youtube"), "YouTube") },
                     openMusic = { launchMusicApp(context) }
