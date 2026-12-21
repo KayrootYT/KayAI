@@ -136,9 +136,8 @@ def prepare(archive_path: Path, output_dir: Path, make_split: bool = False) -> d
         if len(speakers) < 3:
             raise ValueError("At least 3 distinct speakers are required for train/validation/test split.")
         # Deterministic speaker-level partition; no speaker can cross a split.
-        train_cut = max(1, math.floor(len(speakers) * 0.8))
-        valid_cut = max(train_cut + 1, math.floor(len(speakers) * 0.9))
-        valid_cut = min(valid_cut, len(speakers) - 1)
+        train_cut = min(max(1, math.floor(len(speakers) * 0.8)), len(speakers) - 2)
+        valid_cut = min(max(train_cut + 1, math.floor(len(speakers) * 0.9)), len(speakers) - 1)
         assignments = {}
         for speaker in speakers[:train_cut]:
             assignments[speaker] = "train"
