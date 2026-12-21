@@ -75,7 +75,7 @@ class SttSampleRecorder(private val context: Context) {
                             written += count
                             check(written <= MAX_PCM_BYTES) { "Recording reached the 250 MB sample limit." }
                             output.write(buffer, 0, count)
-                        } else if (count < 0) {
+                        } else if (count < 0 && running.get()) {
                             error("Audio capture failed with code $count.")
                         }
                     }
