@@ -615,32 +615,36 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                     append("\\n[USER-DEFINED SKILLS]\\n")
                     append(featurePrefs.getString("skills_profile", "").orEmpty().trim().take(3_000))
                 }.take(8_000)
-                val savedMemories = MemoryStore(context).all().takeLast(30)
-                    .joinToString("\n") { "• " + it.take(300) }.take(2_500)
+                val agentRuntime = KayAiAgentRuntime(context)
+                val agentPlan = KayAiAgentPlanner.plan(cleanPrompt)
+                val memoryAwarePrompt = agentRuntime.prepareUserText(cleanPrompt, agentPlan)
                 val history = messages.takeLast(20).map { message ->
                     val text = if (message.id == userMessage.id) {
                         buildString {
                             if (assistantRules.isNotBlank()) {
-                                append("Assistant rules (follow these):\n")
+                                append("Assistant rules (follow these):\\n")
                                 append(assistantRules)
-                                append("\n\n")
+                                append("\\n\\n")
                             }
-                            if (savedMemories.isNotBlank()) {
-                                append("User-approved saved memories (use only when relevant):\n")
-                                append(savedMemories)
-                                append("\n\n")
-                            }
-                            append(message.text)
+                            append(memoryAwarePrompt)
                         }
                     } else message.text
                     GeminiTurn(if (message.fromUser) "user" else "model", text)
                 }
                 val selectedModel = prefs.getString("model_id.${provider.id}", provider.defaultModel)
                     ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
-                val answer = if (provider == AiProvider.GEMINI) {
-                    GeminiClient(key, selectedModel).generate(history)
-                } else {
-                    ProviderApiClient(provider, key, selectedModel).generate(history)
+                val agentStartedAt = System.currentTimeMillis()
+                val answer = try {
+                    val generated = if (provider == AiProvider.GEMINI) {
+                        GeminiClient(key, selectedModel).generate(history)
+                    } else {
+                        ProviderApiClient(provider, key, selectedModel).generate(history)
+                    }
+                    agentRuntime.record(provider.id, agentPlan, agentStartedAt, success = true)
+                    generated
+                } catch (failure: Exception) {
+                    agentRuntime.record(provider.id, agentPlan, agentStartedAt, success = false)
+                    throw failure
                 }
                 val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                 messages.add(reply)
