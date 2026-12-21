@@ -17,7 +17,6 @@ import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import com.kayai.assistant.MainActivity
 import com.kayai.assistant.PhoneActionDispatcher
@@ -30,17 +29,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** User-started microphone foreground service. Prefers Android's on-device speech service. */
-class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
+class WakeWordService : Service(), RecognitionListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var neuralSpeechJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var awaitingCommand = false
     private var restarting = false
@@ -55,7 +54,6 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        tts = TextToSpeech(this, this)
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KayAI:WakeWord").apply {
             setReferenceCounted(false)
@@ -160,42 +158,29 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         isSpeaking = true
         pausedForResponse = true
         recognizer?.cancel()
-        speakWithAndroidTts(message)
+        speakWithNeuralVoice(message)
     }
 
-    private fun speakWithAndroidTts(message: String) {
+    private fun speakWithNeuralVoice(message: String) {
+        if (!KayAiNeuralVoice.isModelInstalled(this)) {
+            finishSpeech()
+            return
+        }
         val prefs = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
         val language = prefs.getString("language", "hinglish")
-        val isHindi = language == "hindi" || message.any { it in '\u0900'..'\u097F' }
+        val isHindi = language == "hindi" || message.any { it in '\\u0900'..'\\u097F' }
         val speed = prefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)
-        if (KayAiNeuralVoice.isModelInstalled(this)) {
-            scope.launch {
-                try {
-                    KayAiNeuralVoice.speakPreview(this@WakeWordService, message.take(500), isHindi, speed)
-                    finishSpeech()
-                } catch (failure: Exception) {
-                    if (ttsReady) {
-                        val locale = if (isHindi) Locale("hi", "IN") else Locale("en", "IN")
-                        tts?.language = locale
-                        tts?.setSpeechRate(speed.coerceIn(0.7f, 1.2f))
-                        tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-fallback-" + System.currentTimeMillis())
-                    } else {
-                        finishSpeech()
-                    }
-                }
+        neuralSpeechJob?.cancel()
+        neuralSpeechJob = scope.launch {
+            try {
+                startBargeInMonitor()
+                KayAiNeuralVoice.speakPreview(this@WakeWordService, message.take(500), isHindi, speed)
+            } catch (failure: Exception) {
+                android.util.Log.e("KayAI-WakeWord", "Neural voice playback failed; Android TTS fallback is disabled.", failure)
+            } finally {
+                finishSpeech()
             }
-            return
         }
-        if (!ttsReady) {
-            isSpeaking = false
-            pausedForResponse = false
-            scheduleRestart()
-            return
-        }
-        val speechLocale = if (isHindi) Locale("hi", "IN") else Locale("en", "IN")
-        tts?.language = speechLocale
-        tts?.setSpeechRate(speed.coerceIn(0.7f, 1.2f))
-        tts?.speak(message.take(1800), TextToSpeech.QUEUE_FLUSH, null, "kayai-" + System.currentTimeMillis())
     }
 
     /**
@@ -286,7 +271,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
 
     private fun interruptForBargeIn() {
         stopBargeInMonitor()
-        runCatching { tts?.stop() }
+        neuralSpeechJob?.cancel()
+        neuralSpeechJob = null
         isSpeaking = false
         pausedForResponse = false
         awaitingCommand = true
@@ -339,34 +325,6 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
     }
     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
 
-    override fun onInit(status: Int) {
-        ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) {
-            tts?.language = Locale("en", "IN")
-            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    android.os.Handler(mainLooper).post { startBargeInMonitor() }
-                }
-                override fun onDone(utteranceId: String?) {
-                    android.os.Handler(mainLooper).post {
-                        stopBargeInMonitor()
-                        isSpeaking = false
-                        pausedForResponse = false
-                        scheduleRestart()
-                    }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    android.os.Handler(mainLooper).post {
-                        stopBargeInMonitor()
-                        isSpeaking = false
-                        pausedForResponse = false
-                        scheduleRestart()
-                    }
-                }
-            })
-        }
-    }
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
@@ -401,9 +359,8 @@ class WakeWordService : Service(), RecognitionListener, TextToSpeech.OnInitListe
         recognizer?.destroy()
         recognizer = null
         stopBargeInMonitor()
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        neuralSpeechJob?.cancel()
+        neuralSpeechJob = null
         if (wakeLock?.isHeld == true) wakeLock?.release()
         wakeLock = null
         scope.cancel()
