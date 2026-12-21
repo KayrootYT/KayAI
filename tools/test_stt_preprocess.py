@@ -42,7 +42,7 @@ class SttPreprocessTest(unittest.TestCase):
                 wav.setnchannels(1)
                 wav.setsampwidth(2)
                 wav.setframerate(16000)
-                wav.writeframes(b"\x00\x00" * 1600)
+                wav.writeframes((1000).to_bytes(2, "little", signed=True) * 1600)
             archive_path = root / "dataset.zip"
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.write(wav_path, "audio/source.wav")
