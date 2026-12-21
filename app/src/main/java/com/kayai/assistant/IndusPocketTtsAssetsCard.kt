@@ -31,8 +31,8 @@ internal fun IndusPocketTtsAssetsCard() {
     var ids by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var status by remember {
         mutableStateOf(
-            if (IndusPocketTtsAssets.isComplete(context)) "All six model assets are present."
-            else "${IndusPocketTtsAssets.installedCount(context)} of 6 model assets installed."
+            if (IndusPocketTtsAssets.isComplete(context)) "All seven model assets are present."
+            else "${IndusPocketTtsAssets.installedCount(context)} of 7 model assets installed."
         )
     }
     var progress by remember { mutableStateOf(0f) }
@@ -60,9 +60,9 @@ internal fun IndusPocketTtsAssetsCard() {
             if (!pending) {
                 val count = IndusPocketTtsAssets.installedCount(context)
                 status = if (count == IndusPocketTtsAssets.assets.size) {
-                    "All six assets downloaded and size-checked."
+                    "All seven assets downloaded and size-checked."
                 } else {
-                    "Only $count of 6 assets passed size checks. Retry missing files."
+                    "Only $count of 7 assets passed checks. Retry missing files."
                 }
                 break
             }
@@ -82,7 +82,7 @@ internal fun IndusPocketTtsAssetsCard() {
         ) {
             Text("Indus Hindi + Hinglish voice (Inaya)", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Stage the six ONNX model files (about 177 MB) on this phone. This is the model-assets step only; KayAI will not switch its active speech engine until the Android ONNX inference driver and audio tests are complete.",
+                "Stage the four ONNX graphs, voice weights, tokenizer and required bundle manifest (about 177 MB) on this phone. This is the model-assets step only; KayAI will not switch its active speech engine until the Android ONNX inference driver and audio tests are complete.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -96,7 +96,7 @@ internal fun IndusPocketTtsAssetsCard() {
                     onClick = {
                         runCatching {
                             ids = IndusPocketTtsAssets.enqueueMissing(context)
-                            status = if (ids.isEmpty()) "All six model assets are already present." else "Download queued for ${ids.size} missing asset(s)."
+                            status = if (ids.isEmpty()) "All seven model assets are already present." else "Download queued for ${ids.size} missing asset(s)."
                         }.onFailure {
                             status = it.message ?: "Could not start the Indus model download."
                         }
@@ -107,7 +107,7 @@ internal fun IndusPocketTtsAssetsCard() {
                 }
                 OutlinedButton(
                     onClick = {
-                        status = "${IndusPocketTtsAssets.installedCount(context)} of 6 model assets passed size checks."
+                        status = "${IndusPocketTtsAssets.installedCount(context)} of 7 model assets passed checks."
                     },
                     enabled = !downloading
                 ) { Text("Check files") }
