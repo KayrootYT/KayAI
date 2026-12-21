@@ -132,6 +132,7 @@ def prepare(archive_path: Path, output_dir: Path, make_split: bool = False, spli
                 "encoding": "pcm_s16le",
                 "durationSeconds": round(len(normalized) / TARGET_RATE, 3),
                 "speakerId": str(item.get("speakerId", "")).strip(),
+                "language": str(item.get("language", "other")).strip().lower(),
                 "quality": quality,
             })
 
