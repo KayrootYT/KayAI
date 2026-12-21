@@ -74,7 +74,8 @@ internal fun VoiceStudioSettings() {
         mutableStateOf(if (savedId > 0L) savedId else null)
     }
     var modelProgress by remember { mutableStateOf(0) }
-    var neuralStatus by remember { mutableStateOf(KayAiNeuralVoice.statusLabel(context)) }
+    var modelVariant by remember { mutableStateOf(KayAiNeuralVoice.selectedVariant(context)) }
+    var neuralStatus by remember { mutableStateOf(KayAiNeuralVoice.statusLabel(context, modelVariant)) }
     var neuralPreviewBusy by remember { mutableStateOf(false) }
     val learningStore = remember { LocalVoiceLearningStore(context) }
     var autoLearning by remember { mutableStateOf(learningStore.isAutoLearningEnabled()) }
@@ -93,13 +94,13 @@ internal fun VoiceStudioSettings() {
         while (true) {
             val state = KayAiNeuralVoice.queryDownload(context, id)
             if (state == null) {
-                neuralStatus = KayAiNeuralVoice.statusLabel(context)
+                neuralStatus = KayAiNeuralVoice.statusLabel(context, modelVariant)
                 break
             }
             modelProgress = state.percent
             when (state.status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
-                    neuralStatus = if (KayAiNeuralVoice.isModelInstalled(context)) "Neural voice model installed successfully." else "Download finished but model file is incomplete. Please retry."
+                    neuralStatus = if (KayAiNeuralVoice.isModelInstalled(context, modelVariant)) "Neural voice model installed successfully." else "Download finished but model file is incomplete. Please retry."
                     prefs.edit().remove("kokoro_download_id").apply()
                     modelDownloadId = null
                     break
@@ -133,6 +134,30 @@ internal fun VoiceStudioSettings() {
             androidx.compose.material3.HorizontalDivider()
             Text("KayAI Neural Voice Engine", fontWeight = FontWeight.SemiBold)
             Text("Kokoro multilingual neural TTS • Hindi + English • on-device after model download. Model size is about 295 MB; first download needs internet. The model is separate from the APK.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Processing mode", fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    modelVariant = KayAiNeuralVoice.ModelVariant.GPU
+                    KayAiNeuralVoice.setSelectedVariant(context, modelVariant)
+                    neuralStatus = KayAiNeuralVoice.statusLabel(context, modelVariant)
+                }, enabled = modelVariant != KayAiNeuralVoice.ModelVariant.GPU && modelDownloadId == null) {
+                    Text(if (modelVariant == KayAiNeuralVoice.ModelVariant.GPU) "✓ GPU · lower RAM" else "GPU · lower RAM")
+                }
+                OutlinedButton(onClick = {
+                    modelVariant = KayAiNeuralVoice.ModelVariant.CPU
+                    KayAiNeuralVoice.setSelectedVariant(context, modelVariant)
+                    neuralStatus = KayAiNeuralVoice.statusLabel(context, modelVariant)
+                }, enabled = modelVariant != KayAiNeuralVoice.ModelVariant.CPU && modelDownloadId == null) {
+                    Text(if (modelVariant == KayAiNeuralVoice.ModelVariant.CPU) "✓ CPU fallback" else "CPU fallback")
+                }
+            }
+            Text(
+                if (modelVariant == KayAiNeuralVoice.ModelVariant.GPU)
+                    "GPU mode uses about 0.35–0.5 GB peak RAM on tested supported devices. If GPU graph compilation fails, switch to CPU fallback."
+                else
+                    "CPU-compatible mode avoids GPU delegate compilation but can use about 0.7–0.95 GB peak RAM and may be slower. Close heavy apps before testing.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+            )
             Text(neuralStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (modelDownloadId != null) {
                 LinearProgressIndicator(progress = modelProgress / 100f, modifier = Modifier.fillMaxWidth())
@@ -140,7 +165,7 @@ internal fun VoiceStudioSettings() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     runCatching {
-                        val id = KayAiNeuralVoice.startModelDownload(context)
+                        val id = KayAiNeuralVoice.startModelDownload(context, modelVariant)
                         modelDownloadId = id
                         modelProgress = 0
                         prefs.edit().putLong("kokoro_download_id", id).apply()
@@ -158,7 +183,7 @@ internal fun VoiceStudioSettings() {
                         coroutineScope.launch {
                             try {
                                 val sample = if (language == "hindi") "नमस्ते! मैं KayAI हूँ। बताइए, आज मैं आपकी क्या मदद कर सकती हूँ?" else "Namaste! Main KayAI hoon. Aaj kya help chahiye? Chalo, shuru karte hain!"
-                                KayAiNeuralVoice.speakPreview(context, sample, language == "hindi", speed)
+                                KayAiNeuralVoice.speakPreview(context, sample, language == "hindi", speed, modelVariant)
                                 neuralStatus = "Neural voice preview completed."
                             } catch (failure: Exception) {
                                 neuralStatus = "Neural preview error: " + (failure.message ?: "unknown error")
