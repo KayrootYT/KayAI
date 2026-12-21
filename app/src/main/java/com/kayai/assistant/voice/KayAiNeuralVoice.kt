@@ -31,10 +31,32 @@ import java.io.File
  * script-aware segments with clause-level streaming playback.
  */
 object KayAiNeuralVoice {
+    enum class ModelVariant(val fileName: String, val url: String, val delegate: Delegate) {
+        GPU("kokoro_int8_gpu_fp16.litertlm",
+            "https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_gpu_fp16.litertlm",
+            Delegate.GPU),
+        CPU("kokoro_int8_fp16.litertlm",
+            "https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_fp16.litertlm",
+            Delegate.CPU)
+    }
+
     const val MODEL_FILE = "kokoro_int8_gpu_fp16.litertlm"
     const val MODEL_BYTES_MIN = 200L * 1024L * 1024L
-    private const val MODEL_URL =
-        "https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_gpu_fp16.litertlm"
+    private const val MAX_PREVIEW_CHARS = 240
+    private const val MODEL_PREFS = "kayai_voice_studio"
+    private const val MODEL_VARIANT_PREF = "kokoro_model_variant"
+
+    fun selectedVariant(context: Context): ModelVariant {
+        val saved = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
+            .getString(MODEL_VARIANT_PREF, ModelVariant.GPU.name)
+        return runCatching { ModelVariant.valueOf(saved ?: ModelVariant.GPU.name) }
+            .getOrDefault(ModelVariant.GPU)
+    }
+
+    fun setSelectedVariant(context: Context, variant: ModelVariant) {
+        context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
+            .edit().putString(MODEL_VARIANT_PREF, variant.name).apply()
+    }
 
     data class DownloadState(
         val status: Int,
@@ -46,19 +68,23 @@ object KayAiNeuralVoice {
             get() = if (totalBytes > 0L) ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
     }
 
-    fun modelFile(context: Context): File =
-        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, MODEL_FILE)
+    fun modelFile(context: Context, variant: ModelVariant = selectedVariant(context)): File =
+        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, variant.fileName)
 
-    fun isModelInstalled(context: Context): Boolean {
-        val file = modelFile(context)
+    fun isModelInstalled(context: Context, variant: ModelVariant = selectedVariant(context)): Boolean {
+        val file = modelFile(context, variant)
         return file.isFile && file.length() >= MODEL_BYTES_MIN
     }
 
-    fun startModelDownload(context: Context): Long {
-        val destination = modelFile(context)
+    fun startModelDownload(context: Context, variant: ModelVariant = selectedVariant(context)): Long {
+        val destination = modelFile(context, variant)
         destination.parentFile?.mkdirs()
+        // Keep only one 295 MB model to avoid doubling app-private storage use.
+        ModelVariant.values().filter { it != variant }.forEach { old ->
+            modelFile(context, old).let { if (it.exists()) it.delete() }
+        }
         if (destination.exists()) destination.delete()
-        val request = DownloadManager.Request(Uri.parse(MODEL_URL))
+        val request = DownloadManager.Request(Uri.parse(variant.url))
             .setTitle("KayAI Hindi + English Neural Voice")
             .setDescription("Downloading Kokoro voice model (~295 MB). You can continue using KayAI.")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -90,22 +116,35 @@ object KayAiNeuralVoice {
         context: Context,
         text: String,
         hindi: Boolean,
-        speakingRate: Float
+        speakingRate: Float,
+        variant: ModelVariant = selectedVariant(context)
     ) = withContext(Dispatchers.IO) {
-        check(isModelInstalled(context)) { "Neural voice model is not installed. Download it first." }
-        val parts = splitByScript(text.take(500), hindi)
+        check(isModelInstalled(context, variant)) { "Selected neural voice model is not installed. Download it first." }
+        // Bound input size so long previews cannot allocate large intermediate audio buffers.
+        val parts = splitByScript(text.take(MAX_PREVIEW_CHARS), hindi)
         check(parts.isNotEmpty()) { "There is no text to speak." }
         val defaultVoice = if (hindi) "hf_alpha" else "af_heart"
         val options = TextToSpeechOptions(
             baseOptions = BaseOptions.builder()
-                .setModelAssetPath(modelFile(context).absolutePath)
-                .setDelegate(Delegate.GPU)
+                .setModelAssetPath(modelFile(context, variant).absolutePath)
+                .setDelegate(variant.delegate)
                 .build(),
             defaultVoiceId = defaultVoice,
             speakingRate = speakingRate.coerceIn(0.75f, 1.25f),
             cacheDir = context.cacheDir.absolutePath
         )
-        val synthesizer = TextToSpeech.create(options)
+        val synthesizer = try {
+            TextToSpeech.create(options)
+        } catch (failure: Exception) {
+            val detail = failure.message?.take(220) ?: failure.javaClass.simpleName
+            throw IllegalStateException(
+                if (variant == ModelVariant.GPU)
+                    "GPU neural runtime could not compile this phone's GPU graph. In Voice Studio, select CPU-compatible model and download it. Details: $detail"
+                else
+                    "CPU neural runtime could not initialize. Close other apps and retry; this model may need about 0.7–0.95 GB peak RAM. Details: $detail",
+                failure
+            )
+        }
         var player: AudioTrack? = null
         var sampleRate = 0
         var totalSamples = 0L
@@ -223,7 +262,12 @@ object KayAiNeuralVoice {
         return parts
     }
 
-    fun statusLabel(context: Context): String =
-        if (isModelInstalled(context)) "Neural model installed • ready for offline synthesis"
-        else "Neural model not installed • download required"
+    fun statusLabel(context: Context, variant: ModelVariant = selectedVariant(context)): String =
+        if (isModelInstalled(context, variant)) {
+            val engine = if (variant == ModelVariant.GPU) "GPU (lower memory)" else "CPU (higher memory)"
+            "Neural model installed • $engine • ready for offline synthesis"
+        } else {
+            val engine = if (variant == ModelVariant.GPU) "GPU" else "CPU-compatible"
+            "$engine neural model not installed • download required"
+        }
 }
