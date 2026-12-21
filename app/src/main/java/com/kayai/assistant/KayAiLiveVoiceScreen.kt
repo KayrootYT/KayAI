@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.data.ChatStore
+import com.kayai.assistant.data.StoredMessage
 import com.kayai.assistant.voice.KayAiNeuralVoice
 import com.kayai.assistant.voice.LocalVoiceLearningStore
 import kotlinx.coroutines.CancellationException
@@ -185,6 +187,7 @@ private class LiveVoiceEngine(
     private val handler = Handler(Looper.getMainLooper())
     private val released = AtomicBoolean(false)
     private val history = mutableListOf<GeminiTurn>()
+    private val chatStore = ChatStore(context)
     private var recognizer: SpeechRecognizer? = null
     private var started = false
     private var listening = false
@@ -292,10 +295,12 @@ private class LiveVoiceEngine(
         runCatching { LocalVoiceLearningStore(context).recordApprovedTranscript(text) }
         waitingForAnswer = true
         latestTranscript = text
+        chatStore.append(StoredMessage(System.currentTimeMillis(), text, true, System.currentTimeMillis()))
         onState(LiveVoiceUiState(LiveVoicePhase.THINKING, text, latestResponse))
         val phoneAction = PhoneActionDispatcher.execute(context, text)
         if (phoneAction.handled) {
             latestResponse = phoneAction.message
+            chatStore.append(StoredMessage(System.currentTimeMillis(), phoneAction.message, false, System.currentTimeMillis()))
             history += GeminiTurn("user", text)
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
@@ -313,6 +318,7 @@ private class LiveVoiceEngine(
             try {
                 val response = FeatureAiService.generateConversationResponse(context, history.toList())
                 latestResponse = response
+                chatStore.append(StoredMessage(System.currentTimeMillis(), response, false, System.currentTimeMillis()))
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
                 if (started && KayAiNeuralVoice.isModelInstalled(context)) {
