@@ -106,7 +106,7 @@ import com.kayai.assistant.ai.GeminiClient
 import com.kayai.assistant.ai.GeminiTurn
 import com.kayai.assistant.ai.KayAiAgentPlanner
 import com.kayai.assistant.ai.KayAiAgentRuntime
-import com.kayai.assistant.ai.KayAiVoiceProfile
+import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.ProviderApiClient
 import com.kayai.assistant.data.ChatStore
 import com.kayai.assistant.data.MemoryStore
@@ -554,13 +554,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
         activeJob = scope.launch {
             busy = true
             try {
-                val prefs = context.getSharedPreferences("kayai_ai_settings", android.content.Context.MODE_PRIVATE)
-                val provider = AiProvider.fromId(prefs.getString("provider_id", "gemini"))
-                val secretName = if (provider == AiProvider.GEMINI) "gemini.api_key" else "provider.${provider.id}.api_key"
-                val key = secrets.get(secretName)
-                    ?: throw IllegalStateException("API key for ${provider.title} is missing. Open Settings to add it.")
                 val featurePrefs = context.getSharedPreferences("kayai_feature_data", android.content.Context.MODE_PRIVATE)
-                val voiceProfileInstructions = KayAiVoiceProfile.instructions(context)
                 val assistantRules = buildString {
                     append(featurePrefs.getString("assistant_rules", "").orEmpty().trim().take(3_000))
                     append("\\n[CHARACTER / RESPONSE STYLE]\\n")
@@ -570,42 +564,13 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                     append("\\n[USER-DEFINED SKILLS]\\n")
                     append(featurePrefs.getString("skills_profile", "").orEmpty().trim().take(3_000))
                 }.take(8_000)
-                val agentRuntime = KayAiAgentRuntime(context)
-                val agentPlan = KayAiAgentPlanner.plan(cleanPrompt)
-                val memoryAwarePrompt = agentRuntime.prepareUserText(cleanPrompt, agentPlan)
                 val history = messages.takeLast(20).map { message ->
-                    val text = if (message.id == userMessage.id) {
-                        buildString {
-                            if (voiceProfileInstructions.isNotBlank()) {
-                                append("[VOICE STUDIO PROFILE — apply to every reply]\\n")
-                                append(voiceProfileInstructions)
-                                append("\\n\\n")
-                            }
-                            if (assistantRules.isNotBlank()) {
-                                append("Assistant rules (follow these):\\n")
-                                append(assistantRules)
-                                append("\\n\\n")
-                            }
-                            append(memoryAwarePrompt)
-                        }
+                    val text = if (message.id == userMessage.id && assistantRules.isNotBlank()) {
+                        "Assistant rules (follow these):\\n\$assistantRules\\n\\n\${message.text}"
                     } else message.text
                     GeminiTurn(if (message.fromUser) "user" else "model", text)
                 }
-                val selectedModel = prefs.getString("model_id.${provider.id}", provider.defaultModel)
-                    ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
-                val agentStartedAt = System.currentTimeMillis()
-                val answer = try {
-                    val generated = if (provider == AiProvider.GEMINI) {
-                        GeminiClient(key, selectedModel).generate(history)
-                    } else {
-                        ProviderApiClient(provider, key, selectedModel).generate(history)
-                    }
-                    agentRuntime.record(provider.id, agentPlan, agentStartedAt, success = true)
-                    generated
-                } catch (failure: Exception) {
-                    agentRuntime.record(provider.id, agentPlan, agentStartedAt, success = false)
-                    throw failure
-                }
+                val answer = FeatureAiService.generateConversationResponse(context, history)
                 val reply = ChatMessage(System.currentTimeMillis(), answer, false)
                 messages.add(reply)
                 store.append(StoredMessage(reply.id, reply.text, false, reply.id))
