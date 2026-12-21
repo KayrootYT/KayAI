@@ -120,7 +120,7 @@ internal fun IndusPocketTtsAssetsCard() {
                                 runCatching { IndusPocketTtsGraphInspector.inspect(context) }
                             }
                             status = result.fold(
-                                onSuccess = { "ONNX graph preflight passed. No speech generated yet.\\n" + it },
+                                onSuccess = { "ONNX graph preflight passed. No speech generated yet.\n" + it },
                                 onFailure = { "ONNX graph preflight failed: " + (it.message ?: "unknown error") }
                             )
                             inspecting = false
