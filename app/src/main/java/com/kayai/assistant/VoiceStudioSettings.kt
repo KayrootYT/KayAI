@@ -62,6 +62,8 @@ internal fun VoiceStudioSettings() {
     var trainingSamples by remember { mutableStateOf(learningStore.listSamples()) }
     var sampleTranscript by remember { mutableStateOf("") }
     var speakerId by remember { mutableStateOf("speaker_01") }
+    var sampleLanguage by remember { mutableStateOf("hinglish") }
+    var sampleLanguageMenuOpen by remember { mutableStateOf(false) }
     var learningStatus by remember { mutableStateOf<String?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     val sampleRecorder = remember { SttSampleRecorder(context) }
@@ -74,7 +76,7 @@ internal fun VoiceStudioSettings() {
         onDispose { sampleRecorder.cancel() }
     }
     val samplePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { learningStore.importSample(uri, sampleTranscript, speakerId) }
+        if (uri != null) runCatching { learningStore.importSample(uri, sampleTranscript, speakerId, sampleLanguage) }
             .onSuccess { trainingSamples = learningStore.listSamples(); sampleTranscript = ""; learningStatus = "Labeled STT sample saved privately." }
             .onFailure { learningStatus = it.message ?: "Could not import this sample." }
     }
@@ -111,6 +113,24 @@ internal fun VoiceStudioSettings() {
                 supportingText = { Text("Keep the same ID for one speaker across samples; use a different ID for each speaker. Needed for leakage-safe dataset splits.") },
                 singleLine = true
             )
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(onClick = { sampleLanguageMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Sample language: " + when (sampleLanguage) {
+                        "hindi" -> "Hindi"
+                        "english" -> "English"
+                        "other" -> "Other / mixed"
+                        else -> "Hinglish"
+                    })
+                }
+                DropdownMenu(expanded = sampleLanguageMenuOpen, onDismissRequest = { sampleLanguageMenuOpen = false }) {
+                    listOf("hindi" to "Hindi", "hinglish" to "Hinglish", "english" to "English", "other" to "Other / mixed").forEach { item ->
+                        DropdownMenuItem(text = { Text(item.second) }, onClick = {
+                            sampleLanguage = item.first
+                            sampleLanguageMenuOpen = false
+                        })
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { samplePicker.launch(arrayOf("audio/*", "video/*")) }, enabled = sampleTranscript.isNotBlank() && speakerId.isNotBlank()) { Text("Import labeled sample") }
                 TextButton(onClick = {
@@ -134,7 +154,7 @@ internal fun VoiceStudioSettings() {
                     onClick = {
                         runCatching {
                             val wav = sampleRecorder.stop()
-                            learningStore.importRecordedWav(wav, sampleTranscript, speakerId)
+                            learningStore.importRecordedWav(wav, sampleTranscript, speakerId, sampleLanguage)
                         }.onSuccess {
                             isRecording = false
                             trainingSamples = learningStore.listSamples()
