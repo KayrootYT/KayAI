@@ -251,6 +251,11 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
             }
         }
         Text(
+            "Model credits: AI4Bharat IndicConformer (MIT), NVIDIA NeMo FastConformer (CC-BY-4.0), Oriserve Hinglish Swift (Apache-2.0), sherpa-onnx runtime (Apache-2.0).",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
             "Current stage: offline utterance transcription after Stop. Continuous streaming, VAD, interruption and wake-word handling are later voice-engine phases.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
