@@ -7,6 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Private, opt-in voice-learning workspace.
@@ -121,6 +124,55 @@ class LocalVoiceLearningStore(context: Context) {
         }
         return samples.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }
             ?.map { Sample(it.name, it.length(), it.lastModified(), labels[it.name].orEmpty()) }.orEmpty()
+    }
+
+    /**
+     * Exports a portable supervised-STT dataset archive.
+     * The caller owns the destination URI; this method writes a manifest plus original media.
+     */
+    @Synchronized
+    fun exportDataset(output: OutputStream) {
+        val entries = JSONArray()
+        val manifest = readSamplesManifest()
+        val available = samples.listFiles()?.filter { it.isFile }?.associateBy { it.name }.orEmpty()
+        val zip = ZipOutputStream(output.buffered())
+        zip.use { archive ->
+            for (i in 0 until manifest.length()) {
+                val item = manifest.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                val file = available[name] ?: continue
+                val transcript = item.optString("transcript").trim()
+                if (transcript.isBlank()) continue
+                entries.put(
+                    JSONObject()
+                        .put("file", "audio/" + file.name)
+                        .put("transcript", transcript)
+                        .put("sizeBytes", file.length())
+                        .put("addedAt", item.optLong("addedAt"))
+                )
+            }
+            require(entries.length() > 0) { "Add at least one labeled audio sample before exporting." }
+            val metadata = JSONObject()
+                .put("schemaVersion", 1)
+                .put("dataset", "KayAI Hindi-English STT")
+                .put("languages", JSONArray().put("Hindi").put("Hinglish").put("English"))
+                .put("createdAt", System.currentTimeMillis())
+                .put("sampleCount", entries.length())
+                .put("samples", entries)
+            archive.putNextEntry(ZipEntry("manifest.json"))
+            archive.write(metadata.toString(2).toByteArray(Charsets.UTF_8))
+            archive.closeEntry()
+            for (i in 0 until entries.length()) {
+                val item = entries.getJSONObject(i)
+                val entryName = item.getString("file")
+                val fileName = entryName.substringAfterLast('/')
+                val file = available[fileName] ?: continue
+                archive.putNextEntry(ZipEntry(entryName))
+                file.inputStream().buffered().use { it.copyTo(archive) }
+                archive.closeEntry()
+            }
+            archive.finish()
+        }
     }
 
     private fun readSamplesManifest(): JSONArray =
