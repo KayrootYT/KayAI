@@ -566,7 +566,7 @@ private fun ChatScreen(secrets: SecureSecretStore, initialPrompt: String? = null
                 }.take(8_000)
                 val history = messages.takeLast(20).map { message ->
                     val text = if (message.id == userMessage.id && assistantRules.isNotBlank()) {
-                        "Assistant rules (follow these):\\n\$assistantRules\\n\\n\${message.text}"
+                        "Assistant rules (follow these):\\n$assistantRules\\n\\n${message.text}"
                     } else message.text
                     GeminiTurn(if (message.fromUser) "user" else "model", text)
                 }
