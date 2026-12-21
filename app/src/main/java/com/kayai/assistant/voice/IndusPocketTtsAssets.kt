@@ -3,7 +3,7 @@ package com.kayai.assistant.voice
 import android.app.DownloadManager
 import android.content.Context
 import android.database.Cursor
-import android.net.Uri
+import android.os.Environment
 import java.io.File
 
 /**
@@ -13,7 +13,7 @@ import java.io.File
  */
 object IndusPocketTtsAssets {
     const val REPOSITORY = "sanjuoo7/indus-pocket-tts-hindi-onnx-inaya-weight8"
-    const val TOTAL_BYTES = 176_874_205L
+    const val TOTAL_BYTES = 176_870_325L
 
     data class Asset(val fileName: String, val bytes: Long) {
         val url: String
@@ -49,8 +49,13 @@ object IndusPocketTtsAssets {
         Asset("bundle.json", 0L)
     )
 
-    fun directory(context: Context): File =
-        File(context.filesDir, "indus-pocket-tts").apply { mkdirs() }
+    // DownloadManager requires an app-specific external-storage destination.
+    // Keep validation and later ONNX loading pointed at this same directory.
+    fun directory(context: Context): File {
+        val downloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IllegalStateException("App-specific external storage is unavailable.")
+        return File(downloads, "indus-pocket-tts").apply { mkdirs() }
+    }
 
     fun file(context: Context, asset: Asset): File = File(directory(context), asset.fileName)
 
@@ -73,7 +78,11 @@ object IndusPocketTtsAssets {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationUri(Uri.fromFile(destination))
+                .setDestinationInExternalFilesDir(
+                    context,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "indus-pocket-tts/${asset.fileName}"
+                )
             ids[asset.fileName] = manager.enqueue(request)
         }
         return ids
