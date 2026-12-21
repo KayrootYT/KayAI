@@ -35,7 +35,7 @@ import java.util.Locale
 import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** User-started microphone foreground service. Prefers Android's on-device speech service. */
+/** User-started microphone foreground service. Speech output is KayAI neural-only; Android speech recognition is used for STT. */
 class WakeWordService : Service(), RecognitionListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recognizer: SpeechRecognizer? = null
@@ -168,7 +168,7 @@ class WakeWordService : Service(), RecognitionListener {
         }
         val prefs = getSharedPreferences("kayai_voice_studio", Context.MODE_PRIVATE)
         val language = prefs.getString("language", "hinglish")
-        val isHindi = language == "hindi" || message.any { it in '\\u0900'..'\\u097F' }
+        val isHindi = language == "hindi" || message.any { it in '\u0900'..'\u097F' }
         val speed = prefs.getFloat("speed", 1f).coerceIn(0.75f, 1.25f)
         neuralSpeechJob?.cancel()
         neuralSpeechJob = scope.launch {
