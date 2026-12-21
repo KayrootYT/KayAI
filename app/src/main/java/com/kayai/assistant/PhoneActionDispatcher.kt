@@ -3,6 +3,7 @@ package com.kayai.assistant
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.provider.AlarmClock
 import android.content.pm.PackageManager
 
 internal data class PhoneCommandResult(
@@ -16,6 +17,10 @@ internal object PhoneActionDispatcher {
     fun execute(context: Context, command: String): PhoneCommandResult {
         val normalized = command.lowercase().trim().replace(Regex("[.!?,]+$"), "").replace(Regex("\\s+"), " ")
         val systemIntent = when {
+            normalized in listOf("call", "dialer kholo", "dialer khol do", "phone kholo", "phone khol do", "कॉल खोलो", "फोन खोलो") ->
+                Intent(Intent.ACTION_DIAL)
+            normalized in listOf("alarm kholo", "alarm khol do", "show alarms", "alarms kholo", "अलार्म खोलो") ->
+                Intent(AlarmClock.ACTION_SHOW_ALARMS)
             normalized in listOf("open settings", "settings kholo", "settings khol do", "phone settings kholo", "फोन की सेटिंग खोलो") ->
                 Intent(Settings.ACTION_SETTINGS)
             normalized in listOf("open wifi settings", "wifi settings kholo", "वाईफाई सेटिंग खोलो") ->
