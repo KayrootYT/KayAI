@@ -57,9 +57,9 @@ internal class KayAiAgentRuntime(context: Context) {
             if (score >= 0.12) memory to score else null
         }.sortedByDescending { it.second }.take(3).map { it.first }
         if (relevant.isEmpty()) return query
-        val context = relevant.joinToString("\\n") { "- " + it.take(350) }
-        return "Relevant saved KayAI memories (use only if helpful; current user request takes priority):\\n" +
-            context + "\\n\\nCurrent user request:\\n" + query
+        val context = relevant.joinToString("\n") { "- " + it.take(350) }
+        return "Relevant saved KayAI memories (use only if helpful; current user request takes priority):\n" +
+            context + "\n\nCurrent user request:\n" + query
     }
 
     fun record(
