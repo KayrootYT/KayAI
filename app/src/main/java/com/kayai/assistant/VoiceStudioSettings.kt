@@ -171,7 +171,7 @@ internal fun VoiceStudioSettings() {
                         prefs.edit().putLong("kokoro_download_id", id).apply()
                         neuralStatus = "Download queued. Android will show download progress."
                     }.onFailure { neuralStatus = it.message ?: "Could not start model download." }
-                }, enabled = modelDownloadId == null && !KayAiNeuralVoice.isModelInstalled(context)) {
+                }, enabled = modelDownloadId == null && !KayAiNeuralVoice.isModelInstalled(context, modelVariant)) {
                     Text(if (KayAiNeuralVoice.isModelInstalled(context)) "Model installed" else "Download neural model")
                 }
                 OutlinedButton(onClick = {
