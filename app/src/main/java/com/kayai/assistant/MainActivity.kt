@@ -3,6 +3,7 @@ package com.kayai.assistant
 import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.AlarmClock
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Favorite
@@ -143,7 +148,7 @@ private fun KayAiTheme(mode: String, content: @Composable () -> Unit) {
 private fun KayAiApp() {
     val context = LocalContext.current
     val secrets = remember { SecureSecretStore(context) }
-    var onboardingCompleted by remember { mutableStateOf(context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getBoolean("complete", false)) }
+    var onboardingCompleted by remember { mutableStateOf(context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getBoolean("complete", false) && context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getInt("version", 0) >= 2) }
     var themeMode by remember { mutableStateOf(context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).getString(THEME_KEY, "dark") ?: "dark") }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
     var voiceError by remember { mutableStateOf<String?>(null) }
