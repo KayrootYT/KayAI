@@ -442,9 +442,8 @@ private fun HomeScreen(
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeInfoTile("Weather", "Location", "Ask KayAI for weather", Modifier.weight(1f), openWeather)
             HomeInfoTile("Aaj", dateLabel, monthLabel, Modifier.weight(1f))
-            HomeInfoTile("Mood", "Kaisa ho?", "Talk to KayAI", Modifier.weight(1f), openMood)
+            HomeInfoTile("AI", if (providerConfigured) "Ready" else "Setup", "Your assistant", Modifier.weight(1f), openSettings)
         }
 
         Surface(
