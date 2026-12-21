@@ -7,11 +7,6 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.net.Uri
 import android.content.pm.PackageManager
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import android.content.pm.PackageManager
-
 internal data class PhoneCommandResult(
     val handled: Boolean,
     val message: String,
@@ -30,7 +25,7 @@ internal object PhoneActionDispatcher {
             val millis = if (unit.startsWith("h")) amount * 3_600_000L else amount * 60_000L
             if (amount !in 1..10080 || title.isBlank()) return PhoneCommandResult(true, "Tell me a reminder time between 1 minute and 7 days, and what I should remind you about.")
             return runCatching {
-                val reminder = com.kayai.assistant.reminders.ReminderScheduler.schedule(context, title, System.currentTimeMillis() + millis)
+                com.kayai.assistant.reminders.ReminderScheduler.schedule(context, title, System.currentTimeMillis() + millis)
                 PhoneCommandResult(true, "Reminder saved: $title.")
             }.getOrElse { PhoneCommandResult(true, it.message ?: "Could not save reminder.") }
         }
@@ -98,7 +93,14 @@ internal object PhoneActionDispatcher {
             return runCatching {
                 systemIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(systemIntent)
-                PhoneCommandResult(true, "Opening Settings.", true)
+                val description = when (systemIntent.action) {
+                    Intent.ACTION_DIAL -> "Opening the phone dialler."
+                    AlarmClock.ACTION_SHOW_ALARMS -> "Opening your alarms."
+                    Settings.ACTION_WIFI_SETTINGS -> "Opening Wi-Fi settings."
+                    Settings.ACTION_BLUETOOTH_SETTINGS -> "Opening Bluetooth settings."
+                    else -> "Opening Android Settings."
+                }
+                PhoneCommandResult(true, description, true)
             }.getOrElse { PhoneCommandResult(true, "I couldn't open Android Settings: " + (it.message ?: "unavailable")) }
         }
 
