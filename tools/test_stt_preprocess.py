@@ -52,6 +52,31 @@ class SttPreprocessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "speakerId"):
                 prepare(archive_path, root / "out", make_split=True)
 
+    def test_speaker_split_keeps_each_speaker_in_one_partition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_path = root / "input.wav"
+            with wave.open(str(wav_path), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x01\\x00" * 1600)
+            archive_path = root / "dataset.zip"
+            samples = []
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                for index, speaker in enumerate(("spk_a", "spk_b", "spk_c")):
+                    name = f"audio/{index}.wav"
+                    archive.write(wav_path, name)
+                    samples.append({"file": name, "transcript": "hello", "speakerId": speaker})
+                archive.writestr("manifest.json", json.dumps({"samples": samples}))
+            result = prepare(archive_path, root / "prepared", make_split=True)
+            self.assertEqual(set(result["speakerCounts"]), {"train", "validation", "test"})
+            assignments = {}
+            for sample in result["samples"]:
+                previous = assignments.setdefault(sample["speakerId"], sample["split"])
+                self.assertEqual(previous, sample["split"])
+            self.assertEqual(set(assignments.values()), {"train", "validation", "test"})
+
 
 if __name__ == "__main__":
     unittest.main()
