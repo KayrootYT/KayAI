@@ -3,6 +3,7 @@ package com.kayai.assistant
 import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.AlarmClock
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Favorite
@@ -123,6 +128,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun launchKnownApp(context: android.content.Context, packages: List<String>, label: String) {
+    val launch = packages.firstNotNullOfOrNull { packageName ->
+        runCatching { context.packageManager.getLaunchIntentForPackage(packageName) }.getOrNull()
+    }
+    if (launch == null) {
+        Toast.makeText(context, "$label is not installed. Open Phone apps to see available alternatives.", Toast.LENGTH_LONG).show()
+        return
+    }
+    runCatching { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch) }
+        .onFailure { Toast.makeText(context, "Could not open $label: ${it.message ?: "unavailable"}", Toast.LENGTH_LONG).show() }
+}
+
+private fun launchMusicApp(context: android.content.Context) {
+    val packages = listOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.sec.android.app.music", "com.google.android.music")
+    val launch = packages.firstNotNullOfOrNull { packageName ->
+        runCatching { context.packageManager.getLaunchIntentForPackage(packageName) }.getOrNull()
+    }
+    if (launch == null) {
+        Toast.makeText(context, "No supported music app found. Open Phone apps to choose another player.", Toast.LENGTH_LONG).show()
+        return
+    }
+    runCatching { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch) }
+        .onFailure { Toast.makeText(context, "Could not open music player.", Toast.LENGTH_SHORT).show() }
+}
+
 private enum class Destination(val label: String) {
     HOME("Home"), CHAT("Chat"), VOICE("Voice"), MEMORY("Memory"), SETTINGS("Settings")
 }
@@ -143,7 +173,7 @@ private fun KayAiTheme(mode: String, content: @Composable () -> Unit) {
 private fun KayAiApp() {
     val context = LocalContext.current
     val secrets = remember { SecureSecretStore(context) }
-    var onboardingCompleted by remember { mutableStateOf(context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getBoolean("complete", false)) }
+    var onboardingCompleted by remember { mutableStateOf(context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getBoolean("complete", false) && context.getSharedPreferences("kayai_onboarding", android.content.Context.MODE_PRIVATE).getInt("version", 0) >= 2) }
     var themeMode by remember { mutableStateOf(context.getSharedPreferences(THEME_PREFS, android.content.Context.MODE_PRIVATE).getString(THEME_KEY, "dark") ?: "dark") }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
     var voiceError by remember { mutableStateOf<String?>(null) }
@@ -245,7 +275,14 @@ private fun KayAiApp() {
                     openSettings = { destination = Destination.SETTINGS },
                     openMemory = { destination = Destination.MEMORY },
                     openWeather = { pendingVoicePrompt = "Check the current weather in my location and explain how to get it if location access is unavailable."; destination = Destination.CHAT },
-                    openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT }
+                    openMood = { pendingVoicePrompt = "Ask me one thoughtful question about how I am feeling today, then support me kindly."; destination = Destination.CHAT },
+                    openPhoneActions = { featureDestination = "Phone Actions" },
+                    openCall = { runCatching { context.startActivity(Intent(Intent.ACTION_DIAL)) }.onFailure { Toast.makeText(context, "Phone dialler unavailable", Toast.LENGTH_SHORT).show() } },
+                    openAlarm = { runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }.onFailure { Toast.makeText(context, "Alarm app unavailable", Toast.LENGTH_SHORT).show() } },
+                    openReminders = { pendingVoicePrompt = null; destination = Destination.CHAT },
+                    openWhatsApp = { launchKnownApp(context, listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp") },
+                    openYouTube = { launchKnownApp(context, listOf("com.google.android.youtube"), "YouTube") },
+                    openMusic = { launchMusicApp(context) }
                 )
                 Destination.CHAT -> ChatScreen(secrets, initialPrompt = pendingVoicePrompt, onInitialPromptConsumed = { pendingVoicePrompt = null })
                 Destination.VOICE -> KayAiLiveVoiceScreen(onClose = { destination = Destination.HOME })
@@ -319,7 +356,14 @@ private fun HomeScreen(
     openSettings: () -> Unit,
     openMemory: () -> Unit,
     openWeather: () -> Unit,
-    openMood: () -> Unit
+    openMood: () -> Unit,
+    openPhoneActions: () -> Unit,
+    openCall: () -> Unit,
+    openAlarm: () -> Unit,
+    openReminders: () -> Unit,
+    openWhatsApp: () -> Unit,
+    openYouTube: () -> Unit,
+    openMusic: () -> Unit
 ) {
     val date = java.time.LocalDate.now()
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d"))
@@ -375,16 +419,31 @@ private fun HomeScreen(
             KayAiAvatar(KayAiAvatarMood.IDLE, Modifier.size(236.dp))
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Phone controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Call", Icons.Outlined.Call, Modifier.weight(1f), openCall)
+            HomeQuickAction("Reminder", Icons.Outlined.NotificationsNone, Modifier.weight(1f), openReminders)
+            HomeQuickAction("WhatsApp", Icons.Outlined.Chat, Modifier.weight(1f), openWhatsApp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Music", Icons.Outlined.MusicNote, Modifier.weight(1f), openMusic)
+            HomeQuickAction("YouTube", Icons.Outlined.PlayArrow, Modifier.weight(1f), openYouTube)
+            HomeQuickAction("Alarm", Icons.Outlined.Alarm, Modifier.weight(1f), openAlarm)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeQuickAction("Phone apps", Icons.Outlined.Smartphone, Modifier.weight(1f), openPhoneActions)
             HomeQuickAction("Chat", Icons.Outlined.Chat, Modifier.weight(1f), openChat)
-            HomeQuickAction("Yaadein", Icons.Outlined.Favorite, Modifier.weight(1f), openMemory)
             HomeQuickAction("Settings", Icons.Outlined.Edit, Modifier.weight(1f), openSettings)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeQuickAction("Yaadein", Icons.Outlined.Favorite, Modifier.weight(1f), openMemory)
+            HomeQuickAction("Mood", Icons.Outlined.Favorite, Modifier.weight(1f), openMood)
+            HomeQuickAction("Weather", Icons.Outlined.CalendarToday, Modifier.weight(1f), openWeather)
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeInfoTile("Weather", "Location", "Ask KayAI for weather", Modifier.weight(1f), openWeather)
             HomeInfoTile("Aaj", dateLabel, monthLabel, Modifier.weight(1f))
-            HomeInfoTile("Mood", "Kaisa ho?", "Talk to KayAI", Modifier.weight(1f), openMood)
+            HomeInfoTile("AI", if (providerConfigured) "Ready" else "Setup", "Your assistant", Modifier.weight(1f), openSettings)
         }
 
         Surface(

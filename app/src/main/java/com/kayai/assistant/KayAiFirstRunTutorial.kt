@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import android.content.pm.PackageManager
 
 private enum class AccessKind { RUNTIME, SETTINGS, INFO }
 
@@ -53,8 +53,7 @@ private data class AccessStep(
     val kind: AccessKind,
     val permission: String? = null,
     val settingsAction: String? = null,
-    val status: (Context) -> Boolean,
-    val notNeededText: String? = null
+    val status: (Context) -> Boolean
 )
 
 @Composable
@@ -62,44 +61,54 @@ internal fun KayAiFirstRunTutorial(onFinished: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val steps = remember(context) {
+        val launcherApps = runCatching {
+            val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(query, PackageManager.MATCH_ALL)
+                .mapNotNull { it.activityInfo?.packageName }.distinct()
+        }.getOrDefault(emptyList())
         listOf(
             AccessStep(
-                title = "Microphone",
-                purpose = "Live Voice and the optional “Hello Kay / Hey Kay / Wake up Kay” voice assistant need microphone access while you use those features.",
-                kind = AccessKind.RUNTIME,
-                permission = Manifest.permission.RECORD_AUDIO,
+                "Microphone",
+                "KayAI needs microphone permission for Hindi/English voice conversations and wake-word features when enabled.",
+                AccessKind.RUNTIME, Manifest.permission.RECORD_AUDIO,
                 status = { ContextCompat.checkSelfPermission(it, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
             ),
             AccessStep(
-                title = "Notifications",
-                purpose = "Show voice-service status, reminder alerts and background task updates. You can still use KayAI if you decline.",
-                kind = AccessKind.RUNTIME,
-                permission = Manifest.permission.POST_NOTIFICATIONS,
+                "Contacts",
+                "Allow KayAI to find a contact by name when you ask it to prepare a call. Calls open the phone dialler; KayAI will not silently place a call.",
+                AccessKind.RUNTIME, Manifest.permission.READ_CONTACTS,
+                status = { ContextCompat.checkSelfPermission(it, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED }
+            ),
+            AccessStep(
+                "Notifications",
+                "Required for reminder alerts and visible background-service status on Android 13 and newer.",
+                AccessKind.RUNTIME, Manifest.permission.POST_NOTIFICATIONS,
                 status = { Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(it, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }
             ),
             AccessStep(
-                title = "Notification access",
-                purpose = "Optional notification awareness. Android asks you to enable KayAI manually; KayAI stores app/category/time only, not notification message text.",
-                kind = AccessKind.SETTINGS,
-                settingsAction = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+                "Notification access",
+                "Allows the optional notification assistant to detect notification app, category and time. KayAI does not read message content in this setup.",
+                AccessKind.SETTINGS, settingsAction = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
                 status = { com.kayai.assistant.notifications.NotificationEventStore.isAccessEnabled(it) }
             ),
             AccessStep(
-                title = "Exact alarms",
-                purpose = "Allow time-critical reminders to trigger at the requested time. If you do not grant this, Android may deliver some reminders later.",
-                kind = AccessKind.SETTINGS,
-                settingsAction = Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                status = {
-                    Build.VERSION.SDK_INT < 31 ||
-                        (it.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
-                }
+                "Exact alarms",
+                "Allows reminders and alarms you create in KayAI to run close to the time you requested.",
+                AccessKind.SETTINGS, settingsAction = Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                status = { Build.VERSION.SDK_INT < 31 || (it.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() }
             ),
             AccessStep(
-                title = "Internet connection",
-                purpose = "AI replies use the provider you select in Settings. Android grants normal Internet access at install time; there is no permission popup to approve.",
-                kind = AccessKind.INFO,
-                status = { true },
-                notNeededText = "Granted automatically by Android"
+                "Installed apps scan",
+                "KayAI found ${launcherApps.size} launchable apps on this phone. It scans apps Android exposes in the launcher list, then can open supported apps such as WhatsApp, YouTube and music players when you ask.",
+                AccessKind.INFO,
+                status = { true }
+            ),
+            AccessStep(
+                "Internet connection",
+                "AI replies use the provider you choose in Settings. Internet permission is granted by Android at install time; there is no extra approval popup.",
+                AccessKind.INFO,
+                status = { true }
             )
         )
     }
@@ -125,7 +134,7 @@ internal fun KayAiFirstRunTutorial(onFinished: () -> Unit) {
             verticalArrangement = Arrangement.Center
         ) {
             Text("Welcome to KayAI", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("Let's set up your assistant safely. Each access is explained separately and remains under your control.",
+            Text("First-time setup • Please complete each required step before using KayAI.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
             LinearProgressIndicator(
@@ -143,12 +152,8 @@ internal fun KayAiFirstRunTutorial(onFinished: () -> Unit) {
                     Text(step.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text(step.purpose, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        when {
-                            granted -> "Status: Enabled"
-                            step.kind == AccessKind.INFO -> step.notNeededText ?: "No action required"
-                            else -> "Status: Not enabled"
-                        },
-                        color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (granted) "Status: Ready" else "Status: Action required",
+                        color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelLarge
                     )
                     if (step.kind == AccessKind.RUNTIME && !granted) {
@@ -166,31 +171,29 @@ internal fun KayAiFirstRunTutorial(onFinished: () -> Unit) {
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text("Open Android settings")
                         }
-                        Text("Return to KayAI after changing the setting, then continue.",
+                        Text("Android requires you to enable this switch manually. Return to KayAI after enabling it.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = {
-                    if (index == steps.lastIndex) {
-                        context.getSharedPreferences("kayai_onboarding", Context.MODE_PRIVATE).edit().putBoolean("complete", true).apply()
-                        onFinished()
-                    } else index++
-                }, modifier = Modifier.weight(1f)) {
-                    Text(if (index == steps.lastIndex) "Finish setup" else "Skip for now")
+                if (index > 0) {
+                    OutlinedButton(onClick = { index-- }, modifier = Modifier.weight(1f)) { Text("Back") }
                 }
-                Button(onClick = {
-                    if (index == steps.lastIndex) {
-                        context.getSharedPreferences("kayai_onboarding", Context.MODE_PRIVATE).edit().putBoolean("complete", true).apply()
-                        onFinished()
-                    } else index++
-                }, modifier = Modifier.weight(1f)) {
-                    Text(if (index == steps.lastIndex) "Start KayAI" else "Continue")
-                }
+                Button(
+                    onClick = {
+                        if (index == steps.lastIndex) {
+                            context.getSharedPreferences("kayai_onboarding", Context.MODE_PRIVATE).edit()
+                                .putBoolean("complete", true).putInt("version", 2).apply()
+                            onFinished()
+                        } else index++
+                    },
+                    enabled = granted,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (index == steps.lastIndex) "Finish setup" else "Continue") }
             }
-            Text("Other permissions are requested only when you open the feature that needs them. KayAI will not ask for unrelated access during setup.",
+            Text("No skip button: if a required permission is declined, this setup stays here. You can leave the app and change the permission in Android Settings. KayAI cannot grant protected Android permissions itself.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 18.dp))
         }
