@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kayai.assistant.ai.FeatureAiService
 import com.kayai.assistant.ai.GeminiTurn
+import com.kayai.assistant.data.ChatStore
+import com.kayai.assistant.data.StoredMessage
 import com.kayai.assistant.voice.KayAiNeuralVoice
 import com.kayai.assistant.voice.LocalVoiceLearningStore
 import kotlinx.coroutines.CancellationException
@@ -108,9 +112,9 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
     )
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { engine.stop(); onClose() }) { Text("Close") }
@@ -126,7 +130,7 @@ internal fun KayAiLiveVoiceScreen(onClose: () -> Unit) {
                     LiveVoicePhase.ERROR -> KayAiAvatarMood.ERROR
                     LiveVoicePhase.READY -> KayAiAvatarMood.IDLE
                 },
-                modifier = Modifier.size(250.dp)
+                modifier = Modifier.size(190.dp)
             )
             Text(
                 when (ui.phase) {
@@ -185,6 +189,7 @@ private class LiveVoiceEngine(
     private val handler = Handler(Looper.getMainLooper())
     private val released = AtomicBoolean(false)
     private val history = mutableListOf<GeminiTurn>()
+    private val chatStore = ChatStore(context)
     private var recognizer: SpeechRecognizer? = null
     private var started = false
     private var listening = false
@@ -292,10 +297,12 @@ private class LiveVoiceEngine(
         runCatching { LocalVoiceLearningStore(context).recordApprovedTranscript(text) }
         waitingForAnswer = true
         latestTranscript = text
+        chatStore.append(StoredMessage(System.currentTimeMillis(), text, true, System.currentTimeMillis()))
         onState(LiveVoiceUiState(LiveVoicePhase.THINKING, text, latestResponse))
         val phoneAction = PhoneActionDispatcher.execute(context, text)
         if (phoneAction.handled) {
             latestResponse = phoneAction.message
+            chatStore.append(StoredMessage(System.currentTimeMillis(), phoneAction.message, false, System.currentTimeMillis()))
             history += GeminiTurn("user", text)
             history += GeminiTurn("model", phoneAction.message)
             waitingForAnswer = false
@@ -313,6 +320,7 @@ private class LiveVoiceEngine(
             try {
                 val response = FeatureAiService.generateConversationResponse(context, history.toList())
                 latestResponse = response
+                chatStore.append(StoredMessage(System.currentTimeMillis(), response, false, System.currentTimeMillis()))
                 history += GeminiTurn("model", response)
                 waitingForAnswer = false
                 if (started && KayAiNeuralVoice.isModelInstalled(context)) {
