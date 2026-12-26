@@ -8,6 +8,7 @@ import com.kayai.assistant.voice.LocalVoiceLearningStore
 object FeatureAiService {
     suspend fun generateResponse(context: Context, prompt: String): String {
         require(prompt.isNotBlank()) { "Enter a request first." }
+        WeatherToolClient.cityClarification(prompt)?.let { return it }
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences("kayai_ai_settings", Context.MODE_PRIVATE)
         val provider = AiProvider.fromId(preferences.getString("provider_id", "gemini"))
@@ -17,9 +18,11 @@ object FeatureAiService {
         val runtime = KayAiAgentRuntime(appContext)
         val plan = KayAiAgentPlanner.plan(prompt)
         val enrichedPrompt = runtime.prepareUserText(prompt.trim().take(8_000), plan)
+        val weatherContext = WeatherToolClient.liveContext(prompt)
+        val requestWithTools = if (weatherContext == null) enrichedPrompt else "$enrichedPrompt\n\n$weatherContext"
         val startedAt = System.currentTimeMillis()
         return try {
-            val turns = listOf(GeminiTurn("user", enrichedPrompt))
+            val turns = listOf(GeminiTurn("user", requestWithTools))
             val result = if (provider == AiProvider.GEMINI) {
                 GeminiClient(key).generate(turns)
             } else {
@@ -38,6 +41,8 @@ object FeatureAiService {
         require(history.isNotEmpty() && history.any { it.role == "user" && it.text.isNotBlank() }) {
             "Voice conversation is empty."
         }
+        val latestRequest = history.lastOrNull { it.role == "user" }?.text.orEmpty()
+        WeatherToolClient.cityClarification(latestRequest)?.let { return it }
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences("kayai_ai_settings", Context.MODE_PRIVATE)
         val provider = AiProvider.fromId(preferences.getString("provider_id", "gemini"))
@@ -56,12 +61,14 @@ object FeatureAiService {
         val latestUserText = if (latestUserIndex >= 0) boundedHistory[latestUserIndex].text else ""
         val plan = KayAiAgentPlanner.plan(latestUserText)
         val memoryAwareRequest = runtime.prepareUserText(latestUserText, plan)
+        val weatherContext = WeatherToolClient.liveContext(latestUserText)
+        val requestWithTools = if (weatherContext == null) memoryAwareRequest else "$memoryAwareRequest\n\n$weatherContext"
         if (latestUserIndex >= 0) {
             boundedHistory[latestUserIndex] = boundedHistory[latestUserIndex].copy(
                 text = "You are KayAI, a consistent assistant with this voice character: $voiceProfile " +
                     "Listen to the user's latest request and answer it directly. Never repeat or read the user's message back. " +
                     "Keep ordinary replies to 1-3 short sentences; use more detail only when the user explicitly asks. " +
-                    "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + memoryAwareRequest
+                    "Do not narrate that you are an AI or list unrelated capabilities.\n\nUser said: " + requestWithTools
             )
         }
         val startedAt = System.currentTimeMillis()
