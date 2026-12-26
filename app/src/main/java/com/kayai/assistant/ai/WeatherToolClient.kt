@@ -6,7 +6,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
-import java.util.Locale
 
 /**
  * Small, keyless live-weather tool backed by Open-Meteo.
@@ -16,22 +15,22 @@ import java.util.Locale
  */
 internal object WeatherToolClient {
     private val weatherIntent = Regex(
-        """(?i)\\b(weather|forecast|temperature|rain|rainfall|mausam|taapmaan|baarish|बारिश|मौसम|तापमान)\\b"""
+        """(?i)\b(weather|forecast|temperature|rain|rainfall|mausam|taapmaan|baarish|बारिश|मौसम|तापमान)\b"""
     )
 
     fun isWeatherRequest(query: String): Boolean = weatherIntent.containsMatchIn(query)
 
     fun cityFrom(query: String): String? {
         val english = Regex(
-            """(?i)\\b(?:weather|forecast|temperature|rain|rainfall)\\s+(?:in|for|at)\\s+([A-Za-z][A-Za-z .'-]{1,50})"""
+            """(?i)\b(?:weather|forecast|temperature|rain|rainfall)\s+(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,50})"""
         ).find(query)?.groupValues?.getOrNull(1)
-        val hindi = Regex("""(?i)^\\s*([A-Za-z][A-Za-z .'-]{1,50}?)\\s+(?:ka|की|का)\\s+(?:mausam|मौसम)""")
+        val hindi = Regex("""(?i)^\s*([A-Za-z][A-Za-z .'-]{1,50}?)\s+(?:ka|की|का)\s+(?:mausam|मौसम)""")
             .find(query)?.groupValues?.getOrNull(1)
-        val fallback = Regex("""(?i)\\b(?:in|for|at)\\s+([A-Za-z][A-Za-z .'-]{1,50})""")
+        val fallback = Regex("""(?i)\b(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,50})""")
             .find(query)?.groupValues?.getOrNull(1)
         return (english ?: hindi ?: fallback)
             ?.trim()
-            ?.replace(Regex("""\\s+(today|tonight|now|currently|right now|please|batao|बताओ).*$""", RegexOption.IGNORE_CASE), "")
+            ?.replace(Regex("""\s+(today|tonight|now|currently|right now|please|batao|बताओ).*$""", RegexOption.IGNORE_CASE), "")
             ?.trim(' ', '.', ',', '?', '!')
             ?.takeIf { it.length in 2..50 && it.any(Char::isLetter) }
     }
