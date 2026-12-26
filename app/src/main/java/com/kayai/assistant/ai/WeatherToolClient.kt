@@ -20,6 +20,9 @@ internal object WeatherToolClient {
 
     fun isWeatherRequest(query: String): Boolean = weatherIntent.containsMatchIn(query)
 
+    fun cityClarification(query: String): String? =
+        if (isWeatherRequest(query) && cityFrom(query) == null) "Kis shehar ka weather bataun? City ka naam bol do, main live temperature, humidity aur conditions check kar dungi." else null
+
     fun cityFrom(query: String): String? {
         val english = Regex(
             """(?i)\b(?:weather|forecast|temperature|rain|rainfall)\s+(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,50})"""
@@ -37,8 +40,7 @@ internal object WeatherToolClient {
 
     suspend fun liveContext(query: String): String? {
         if (!isWeatherRequest(query)) return null
-        val city = cityFrom(query)
-            ?: return "LIVE WEATHER TOOL: The user asked about weather but did not specify a city. Ask which city they mean; do not guess their location or invent weather values."
+        val city = cityFrom(query) ?: return null
         return withContext(Dispatchers.IO) {
             val location = getJson(
                 "https://geocoding-api.open-meteo.com/v1/search?name=" +
