@@ -17,9 +17,11 @@ object FeatureAiService {
         val runtime = KayAiAgentRuntime(appContext)
         val plan = KayAiAgentPlanner.plan(prompt)
         val enrichedPrompt = runtime.prepareUserText(prompt.trim().take(8_000), plan)
+        val weatherContext = WeatherToolClient.liveContext(prompt)
+        val requestWithTools = if (weatherContext == null) enrichedPrompt else "$enrichedPrompt\\n\\n$weatherContext"
         val startedAt = System.currentTimeMillis()
         return try {
-            val turns = listOf(GeminiTurn("user", enrichedPrompt))
+            val turns = listOf(GeminiTurn("user", requestWithTools))
             val result = if (provider == AiProvider.GEMINI) {
                 GeminiClient(key).generate(turns)
             } else {
@@ -56,6 +58,8 @@ object FeatureAiService {
         val latestUserText = if (latestUserIndex >= 0) boundedHistory[latestUserIndex].text else ""
         val plan = KayAiAgentPlanner.plan(latestUserText)
         val memoryAwareRequest = runtime.prepareUserText(latestUserText, plan)
+        val weatherContext = WeatherToolClient.liveContext(latestUserText)
+        val requestWithTools = if (weatherContext == null) memoryAwareRequest else "$memoryAwareRequest\\n\\n$weatherContext"
         if (latestUserIndex >= 0) {
             boundedHistory[latestUserIndex] = boundedHistory[latestUserIndex].copy(
                 text = "You are KayAI, a consistent assistant with this voice character: $voiceProfile " +
