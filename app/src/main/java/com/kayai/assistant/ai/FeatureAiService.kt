@@ -8,6 +8,7 @@ import com.kayai.assistant.voice.LocalVoiceLearningStore
 object FeatureAiService {
     suspend fun generateResponse(context: Context, prompt: String): String {
         require(prompt.isNotBlank()) { "Enter a request first." }
+        WeatherToolClient.cityClarification(prompt)?.let { return it }
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences("kayai_ai_settings", Context.MODE_PRIVATE)
         val provider = AiProvider.fromId(preferences.getString("provider_id", "gemini"))
@@ -40,6 +41,8 @@ object FeatureAiService {
         require(history.isNotEmpty() && history.any { it.role == "user" && it.text.isNotBlank() }) {
             "Voice conversation is empty."
         }
+        val latestRequest = history.lastOrNull { it.role == "user" }?.text.orEmpty()
+        WeatherToolClient.cityClarification(latestRequest)?.let { return it }
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences("kayai_ai_settings", Context.MODE_PRIVATE)
         val provider = AiProvider.fromId(preferences.getString("provider_id", "gemini"))
