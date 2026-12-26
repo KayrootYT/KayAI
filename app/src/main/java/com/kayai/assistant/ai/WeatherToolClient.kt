@@ -15,7 +15,7 @@ import java.net.URL
  */
 internal object WeatherToolClient {
     private val weatherIntent = Regex(
-        """(?i)\b(weather|forecast|temperature|rain|rainfall|mausam|taapmaan|baarish|बारिश|मौसम|तापमान)\b"""
+        """(?i)\b(weather|forecast|temperature|rain|rainfall|mausam|taapmaan|baarish)\b|बारिश|मौसम|तापमान"""
     )
 
     fun isWeatherRequest(query: String): Boolean = weatherIntent.containsMatchIn(query)
